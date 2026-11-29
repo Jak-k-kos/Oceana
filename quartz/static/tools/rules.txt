@@ -1,0 +1,168 @@
+; THE RULES OF THE TOOLS
+; Every house-rule number the tools use, in one place. Change a number here and the tools
+; follow it; no code to touch. Lines beginning with ; are notes and are skipped.
+; Sections still marked "filled in later" are completed as their part of the tools is built.
+
+[coins]
+; name = value in shells (largest to smallest doesn't matter)
+scallop = 1
+whelk = 10
+cowrie = 100
+abalone = 1000
+conch = 10000
+nautilus = 1000000
+
+[spoilage]
+; save DC when someone eats spoiled food of each property
+Stagnant = 13
+Rancid = 12
+Fishy = 14
+Sour = 10
+; the disease each one gives
+Stagnant_disease = Bilge Flux
+Rancid_disease = Rot Gut
+Fishy_disease = Fish Fever
+
+[freshness]
+; points a perishable spends each dawn
+open = 5
+cold = 1
+
+[rations]
+; short-ration Constitution saves
+half_food = 10
+half_water = 12
+half_both = 15
+; most exhaustion hunger and thirst can cost in one day
+max_exhaustion_per_day = 1
+
+[fuel]
+; sacks of kelp charcoal per day of steaming, by ship size
+Small = 2
+Medium = 8
+Large = 16
+Huge = 32
+
+[effects]
+; how many draughts and tinctures can work on one person at once
+draught_limit = 2
+; how many meals and brews at once
+meal_limit = 1
+brew_limit = 1
+
+[selling]
+; shops buy used weapons and armor for this share of the price
+arms_and_armor = 0.5
+
+[rest]
+; a long rest takes this many dawns at one place in port, fed in full
+long_rest_days = 3
+; places where a long rest may be taken
+long_rest_places = store, ashore
+; what a doctor ashore asks for a visit, in shells (a place may set its own)
+doctor_fee = 100
+; long-rest features that give one use back on each short rest (comma between names)
+short_rest_one_back = Rage
+
+[crew_bonus]
+; Crew Bonus: able crew aboard divided by PCs aboard
+per_action_bonus = 1
+command_success = 2
+
+[sail]
+; base DC of the Sail crew action
+dc = 10
+; Improved Sails add this to every Sail check aboard
+improved_sails = 2
+; Deck Grip takes this off each weather or environment increase that is ticked
+deck_grip_reduction = 1
+; a Cumbersome ship's Sail DC rises by this much
+cumbersome = 5
+
+[sail_dc]
+; The ticks offered in the Sail helper. name = how much the DC rises (a minus number makes it fall).
+; Only what the vault names is listed; the Sail panel also has an "Other +/-" box for anything else.
+; Lines marked "weather" or "environment" are lessened by Deck Grip; plain lines are not.
+Extreme Cold (weather) = 5
+Welestia's Rage: Mountainous Seas (environment) = 3
+The Long Swell: Heaving Sea (environment) = 3
+Beneath the Keel: The Heaving Sea (environment) = 3
+The Maelstrom: Inner Ring (environment) = 3
+The Maelstrom: The Throat (environment) = 5
+
+[command]
+; base DC of the Command crew action, and the initiative each success gives
+dc = 10
+per_success = 2
+
+[upgrades]
+; Ship upgrades the helpers know about: name = effects
+; effects: sail +N (to Sail checks), sail_dc +N, init +N, ac +N, threshold +N, figurehead, deck_grip
+Improved Sails = sail +2
+Deck Grip = deck_grip
+Inspiring Figurehead = figurehead
+Oak Doubling = threshold +5; init -2; sail_dc +2
+Iron Strapping = ac +1
+Copper Sheathing = init +2
+
+[renamed]
+; old item id = new item id, so renamed Bazaar rows keep the goods already aboard
+coffee-beans = coffee
+tea-leaves = tea
+
+[aliases]
+; Aurora's item name = the Bazaar's name for it (filled in further as the importer is built)
+Light Crossbow = Crossbow, light
+Hand Crossbow = Crossbow, hand
+Heavy Crossbow = Crossbow, heavy
+Oil (flask) = Lamp oil (whale oil, flask)
+Pistol = Flintlock pistol
+Musket = Musket
+Bullet = Balls and powder (20)
+Bomb = Grenado
+Dynamite (stick) = Blasting charge
+Crossbow Bolt = Crossbow bolts (20)
+Arrow = Arrows (20)
+Chain (10 feet) = Chain (10 ft)
+Rope, Hempen (50 feet) = Rope, hempen (50 ft)
+Rope, Silk (50 feet) = Rope, silk (50 ft)
+Ladder (10-foot) = Ladder (10 ft)
+Pole (10-foot) = Pole (10 ft)
+Tent, Two-Person = Tent, two-person
+Viol = Fiddle
+Dice Set = Dice set
+Playing Card Set = Playing cards
+Dragonchess Set = Tarrak set
+Three-Dragon Ante Set = Tarrak set
+Thieves' Tools = Thieves' tools (sold as locksmith's tools)
+
+[wages]
+; Fallback daily wages, used only when Port of Call can't be read (the live note always wins)
+Laborer = 20
+Ordinary sailor = 20
+Able sailor = 40
+Marine = 60
+Specialist = 100
+Navigator = 150
+Captain = 200
+
+[training]
+; training days needed (House Rules), by what is learned
+weapon = 15
+tool = 20
+language = 20
+vehicle = 20
+light armor = 20
+medium armor = 30
+heavy armor = 40
+skill = 50
+; a day at sea with a teacher counts this much (a day sailing under an expert counts fully for water vehicles)
+at_sea = 0.5
+
+[inspiration]
+; the most Inspiration anyone may hold
+max = 5
+
+[spell_recovery]
+; on a short rest: slots with combined levels up to half the character level (rounded up), none of this level or higher
+below_level = 6

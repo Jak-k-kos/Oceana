@@ -1,0 +1,597 @@
+/* The character sheet.
+   data/sheets/{id} {
+     name, player, species, background, alignment, xp, portrait,
+     classes: [{ name, sub, level, die }],                  die like "d8"
+     scores: { str, dex, con, int, wis, cha },
+     saves: { str: true, ... }, skills: { stealth: 1 | 2 }, (1 proficient, 2 expertise), jack (half proficiency)
+     misc: { init, ac, hpPerLevel, save, speed }, ac, acNote, sinks (heavy or medium armor in the water),
+     hpMax, hp, temp, hd: { d8: used }, death: { s, f },
+     speed: { walk, fly, swim, climb }, senses, languages, resist, profs: { armor, weapons, tools, vehicles },
+     attacks: [{ name, ability, prof, bonus, dice, type, range, props, note }]   written in by hand or from the PDF
+     atk: { itemId: { ability, bonus } }                     how the tools work out a carried weapon
+     features: [{ id, name, text, max, used, refresh: "short"|"long"|"dawn"|"day"|"", inPlay }],
+     casting: [{ cls, ability }], slots: { 1: used, ... }, pact: used, spells: [{ id, name, level, cls, prepared, always, ritual, conc, text }],
+     conditions: [names], effects: { id: { name, text, from, until, date } }, conc: spell name,
+     insp: number, training: [{ id, what, cat, need, done, today, trainer }], inPlay: { path: true },
+     guns: { itemId: { wet, loaded } }, archived
+   }
+   Exhaustion lives on the soul in the bunks (one shared number), so it is read from People. */
+import { register, registry } from "../core/registry.js";
+import { store } from "../core/store.js";
+import { $, esc, uid, fmt, rnd, roll, toArr, sum, cap, lc, clean } from "../core/util.js";
+import { say, rule, ruleNum, ruleSection } from "../core/text.js";
+import { ask, toast, confirmBox, confirmTwice, snark, tell, closeAll, fitFrame } from "../core/ui.js";
+import { isKeeper } from "../core/keeper.js";
+import { go, route } from "../core/app.js";
+import { readSite, col, price } from "../core/bazaar.js";
+import { fmtDate } from "../core/date.js";
+import { entries, renderLog } from "../core/log.js";
+import { place, places, peopleAt, linkedTo, personName, removePeople, addRow, PLACE_EXTRAS } from "./people.js";
+import { itemsAt, fireOne, payDialog } from "./inventory.js";
+import { breakDawn } from "./dawn.js";
+
+/* ---------------- The numbers ---------------- */
+export const ABIL = ["str", "dex", "con", "int", "wis", "cha"];
+export const ABIL_NAME = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
+export const SKILLS = [["acrobatics", "dex", "Acrobatics"], ["animal handling", "wis", "Animal Handling"], ["arcana", "int", "Arcana"], ["athletics", "str", "Athletics"], ["deception", "cha", "Deception"], ["history", "int", "History"], ["insight", "wis", "Insight"], ["intimidation", "cha", "Intimidation"], ["investigation", "int", "Investigation"], ["medicine", "wis", "Medicine"], ["nature", "int", "Nature"], ["perception", "wis", "Perception"], ["performance", "cha", "Performance"], ["persuasion", "cha", "Persuasion"], ["religion", "int", "Religion"], ["sleight of hand", "dex", "Sleight of Hand"], ["stealth", "dex", "Stealth"], ["survival", "wis", "Survival"]];
+export const CONDITIONS = ["Blinded", "Charmed", "Deafened", "Frightened", "Grappled", "Incapacitated", "Invisible", "Paralyzed", "Petrified", "Poisoned", "Prone", "Restrained", "Stunned", "Unconscious"];
+const HIT_DIE = { barbarian: 12, fighter: 10, paladin: 10, ranger: 10, "blood hunter": 10, artificer: 8, bard: 8, cleric: 8, druid: 8, monk: 8, rogue: 8, warlock: 8, sorcerer: 6, wizard: 6 };
+export const mod = s => Math.floor(((+s || 10) - 10) / 2);
+const sgn = n => (n >= 0 ? "+" : "") + n;
+export const level = s => sum(toArr(s.classes), c => +c.level || 0) || 1;
+export const prof = s => 2 + Math.floor((level(s) - 1) / 4);
+const dieOf = c => { const d = parseInt(String(c.die || "").replace(/\D/g, "")); return d || HIT_DIE[lc(c.name)] || 8; };
+export const saveBonus = (s, a) => mod((s.scores || {})[a]) + ((s.saves || {})[a] ? prof(s) : 0) + (+((s.misc || {}).save) || 0);
+export function skillBonus(s, key) {
+  const sk = SKILLS.find(x => x[0] === key), p = (s.skills || {})[key] || 0;
+  return mod((s.scores || {})[sk[1]]) + (p === 2 ? 2 * prof(s) : p === 1 ? prof(s) : s.jack ? Math.floor(prof(s) / 2) : 0);
+}
+export const passive = (s, key) => 10 + skillBonus(s, key);
+export const initiative = s => mod((s.scores || {}).dex) + (+((s.misc || {}).init) || 0);
+/* Max HP is always the maximum: a full hit die at every level, plus Constitution, plus known bonuses. */
+export function expectedHp(s) {
+  const cls = toArr(s.classes); if (!cls.length) return null;
+  const con = mod((s.scores || {}).con), lv = level(s);
+  let hp = sum(cls, c => dieOf(c) * (+c.level || 0)) + con * lv;
+  const feats = toArr(s.features).map(f => lc(f.name));
+  if (feats.some(n => /^tough\b/.test(n))) hp += 2 * lv;
+  if (feats.some(n => /dwarven toughness/.test(n)) || /hill dwarf/i.test(s.species || "")) hp += lv;
+  if (feats.some(n => /draconic resilience/.test(n))) hp += sum(cls.filter(c => /sorcerer/i.test(c.name)), c => +c.level || 0);
+  return hp + (+((s.misc || {}).hpPerLevel) || 0) * lv;
+}
+/* Spell slots: one multiclass table, pact magic apart. */
+const SLOTS = [[], [2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1, 1], [4, 3, 3, 3, 3, 1, 1, 1, 1], [4, 3, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 3, 2, 2, 1, 1]];
+const FULL = ["bard", "cleric", "druid", "sorcerer", "wizard"], HALF = ["paladin", "ranger"], THIRD = { fighter: /eldritch knight/i, rogue: /arcane trickster/i };
+export function casterLevel(s) {
+  let lv = 0;
+  for (const c of toArr(s.classes)) {
+    const n = lc(c.name), l = +c.level || 0;
+    if (FULL.includes(n)) lv += l; else if (HALF.includes(n)) lv += Math.floor(l / 2); else if (n === "artificer") lv += Math.ceil(l / 2);
+    else if (THIRD[n] && THIRD[n].test(c.sub || "")) lv += Math.floor(l / 3);
+  }
+  // a single half or third caster uses their own table, which the multiclass one matches once rounded as above
+  const only = toArr(s.classes).filter(c => FULL.includes(lc(c.name)) || HALF.includes(lc(c.name)) || lc(c.name) === "artificer" || (THIRD[lc(c.name)] && THIRD[lc(c.name)].test(c.sub || "")));
+  if (only.length === 1 && HALF.includes(lc(only[0].name)) && (+only[0].level || 0) >= 2) lv = Math.ceil((+only[0].level || 0) / 2);
+  return Math.min(20, lv);
+}
+export const slotMax = s => SLOTS[casterLevel(s)] || [];
+const PACT = [[0, 0], [1, 1], [2, 1], [2, 2], [2, 2], [2, 3], [2, 3], [2, 4], [2, 4], [2, 5], [2, 5], [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [4, 5], [4, 5], [4, 5], [4, 5]];
+export function pact(s) { const w = toArr(s.classes).find(c => lc(c.name) === "warlock"); if (!w) return null; const [n, lv] = PACT[Math.min(20, +w.level || 0)]; return { n, lv }; }
+const PREP = { cleric: l => l, druid: l => l, wizard: l => l, paladin: l => Math.floor(l / 2), artificer: l => Math.floor(l / 2) };
+export function prepLimit(s, cls, ability) {
+  const c = toArr(s.classes).find(x => lc(x.name) === lc(cls)); if (!c || !PREP[lc(cls)]) return null;
+  return Math.max(1, mod((s.scores || {})[ability]) + PREP[lc(cls)](+c.level || 0));
+}
+const DEFAULT_ABIL = { bard: "cha", cleric: "wis", druid: "wis", paladin: "cha", ranger: "wis", sorcerer: "cha", warlock: "cha", wizard: "int", artificer: "int", fighter: "int", rogue: "int" };
+export const spellDC = (s, ab) => 8 + prof(s) + mod((s.scores || {})[ab]);
+export const spellAtk = (s, ab) => prof(s) + mod((s.scores || {})[ab]);
+
+/* ---------------- Attacks from what's carried ---------------- */
+let ARMS = null;
+export async function loadArms() {
+  try {
+    const site = await readSite({ only: ["arms"] }), pg = site.pages.arms, out = {};
+    if (pg) for (const t of pg.tables) {
+      const d = col(t.head, /^damage$/i), pr = col(t.head, /^properties$/i); if (d < 0) continue;
+      for (const r of t.rows) { if (!r[0]) continue; const m = String(r[d]).match(/(\d+d\d+|\d+)\s*([a-z]+)?/i); out[lc(r[0].replace(/\*+/g, ""))] = { name: r[0].replace(/\*+/g, ""), dice: m ? m[1] : "", type: m && m[2] ? lc(m[2]) : "", props: pr >= 0 ? String(r[pr] || "") : "", cat: t.h2 || t.h1 || "" }; }
+    }
+    ARMS = Object.assign({}, ARMS || {}, out);   // the Bazaar wins over the index
+  } catch (e) { ARMS = ARMS || {}; }
+}
+/* Weapons the Bazaar doesn't sell (or a site without its Arms page) come from the rules index. */
+export function addIndexArms(items) {
+  ARMS = ARMS || {};
+  for (const r of Object.values(items || {})) {
+    if (r.t !== "Weapon" || !r.dmg || !r.dmg.d) continue;
+    const k = lc(r.n); if (ARMS[k]) continue;
+    const sup = toArr(r.sup).map(x => String(x).replace(/^id_.*_property_/, "")), has = w => sup.some(x => x.includes(w));
+    const props = [has("ammunition") && "ammunition" + (r.rng ? ` (range ${r.rng})` : ""), has("finesse") && "finesse", has("light") && "light", has("heavy") && "heavy", has("loading") && "loading", has("thrown") && "thrown" + (r.rng ? ` (range ${r.rng})` : ""), (has("two_handed") || has("twohanded")) && "two-handed", has("reach") && "reach", r.vers && `versatile (${r.vers})`, has("firearm") && "firearm"].filter(Boolean).join(", ");
+    const cat = has("simple") ? "Simple Weapons" : has("martial") ? "Martial Weapons" : "";
+    ARMS[k] = { name: r.n, dice: r.dmg.d, type: lc(r.dmg.t || ""), props, cat, fromIndex: true };
+  }
+}
+const armsFor = name => { if (!ARMS) return null; const n = lc(name).replace(/\s*\+\d+$/, "").trim(); return ARMS[n] || Object.values(ARMS).find(w => n.startsWith(lc(w.name))) || null; };
+const magicOf = name => { const m = String(name).match(/\+(\d)\b/); return m ? +m[1] : 0; };
+export function carriedAttacks(s) {
+  const out = [];
+  for (const i of itemsAt("pc:" + s.id).filter(i => i.worn)) {
+    const w = armsFor(i.name); if (!w) continue;
+    const props = lc(w.props), ranged = /ammunition|range/.test(props) && !/thrown/.test(props), finesse = /finesse/.test(props);
+    const set = (s.atk || {})[i.id] || {};
+    const best = mod(s.scores.str) >= mod(s.scores.dex) ? "str" : "dex";
+    const ab = set.ability || (finesse ? best : ranged ? "dex" : "str");
+    const profd = proficientWith(s, w), mag = magicOf(i.name) + (+set.bonus || 0);
+    const vers = (props.match(/versatile \((\d+d\d+)\)/) || [])[1];
+    out.push({ id: i.id, name: i.name, ability: ab, finesse, hit: mod(s.scores[ab]) + (profd ? prof(s) : 0) + mag, dice: w.dice, vers, dmg: mod(s.scores[ab]) + mag, type: w.type, props: w.props, ranged, item: i, profd, loading: /loading/.test(props), gun: /firearm|misfire|gunpowder|pistol|musket|blunderbuss|gun/.test(lc(w.name + " " + w.props + " " + w.cat)), sureFire: /sure-?fire/.test(props) });
+  }
+  return out;
+}
+function proficientWith(s, w) {
+  const p = lc(toArr((s.profs || {}).weapons).join(", ")), n = lc(w.name), cat = lc(w.cat);
+  if (p.includes(n) || p.includes(n + "s")) return true;
+  if (/simple/.test(cat) && /simple/.test(p)) return true;
+  if (/martial/.test(cat) && /martial/.test(p)) return true;
+  if (/firearm|gun/.test(cat + n) && /firearm/.test(p)) return true;
+  return false;
+}
+
+/* ---------------- Pages ---------------- */
+const sheets = () => store.all("sheets").filter(s => !s.archived).sort((a, b) => String(a.name).localeCompare(b.name));
+/* "He is", "She is", "They are", for log lines */
+export const pron = s => ({ he: ["He", "is", "his"], she: ["She", "is", "her"], they: ["They", "are", "their"] })[(s && s.pronoun) || "they"] || ["They", "are", "their"];
+export const sheetOf = id => { const s = store.get("sheets/" + id); return s ? Object.assign({ id, scores: {}, saves: {}, skills: {}, classes: [] }, s, { scores: Object.assign({ str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, s.scores || {}) }) : null; };
+const save = (id, u, label, log) => store.commit(Object.fromEntries(Object.entries(u).map(([k, v]) => ["sheets/" + id + "/" + k, v])), { label, log });
+const personOf = id => linkedTo("pc", id);
+const classLine = s => toArr(s.classes).map(c => `${c.name}${c.sub ? " (" + c.sub + ")" : ""} ${c.level}`).join(" / ") || "No class yet";
+
+function listPage(arg, el) {
+  const ss = sheets();
+  el.innerHTML = `<div class="card"><h2>Characters</h2><p class="sub">Any player may open and change any sheet.</p>
+    <div class="dlist">${ss.map(s => { const p = personOf(s.id), pl = p ? place(p.place) : null; return `<div class="drow"><div class="row" style="justify-content:space-between"><a class="dhead" href="#/sheet/${esc(s.id)}">${esc(s.name)}</a><span class="tag">${esc(classLine(sheetOf(s.id)))}${pl ? " &middot; " + esc(pl.name) : ""}</span></div></div>`; }).join("") || `<p class="note">No characters yet.</p>`}</div>
+    <div class="row" style="margin-top:10px"><button id="newSheet">A new character</button>${registry.routes["import"] ? `<button id="importPdf">Bring one in from a PDF</button>` : ""}<button id="party">The party at a glance</button></div></div>`;
+  $("newSheet").onclick = () => ask(`<h2>A New Character</h2><div class="grid"><label>Name</label><input type="text" name="n" required><label>Player</label><input type="text" name="p"></div>`, async fd => {
+    const name = String(fd.get("n")).trim(), id = lc(name).replace(/[^a-z0-9]+/g, "-") || uid("pc");
+    if (store.get("sheets/" + id)) return toast("There's already a character by that name.");
+    await store.commit({ ["sheets/" + id]: { name, player: String(fd.get("p") || "").trim(), scores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, insp: 0 } }, { label: "a new character" });
+    go("sheet", id);
+  }, "Make the sheet");
+  if ($("importPdf")) $("importPdf").onclick = () => go("import");
+  $("party").onclick = () => go("party");
+}
+
+const TAB_KEY = "oceana-tools-sheet-tab";
+let INSP_SEEN = {};
+function sheetPage(id, el) {
+  const s = sheetOf(id);
+  if (!s) { el.innerHTML = `<div class="card"><p class="note">That character isn't here.</p></div>`; return; }
+  let tab = "main"; try { tab = localStorage.getItem(TAB_KEY) || "main"; } catch (e) { }
+  const p = personOf(id), pl = p ? place(p.place) : null, ex = p ? (p.ex || 0) : (s.ex || 0);
+  const exp = expectedHp(s), lowHp = exp != null && (+s.hpMax || 0) < exp;
+  // Inspiration awarded while the sheet is open
+  const seenKey = "oceana-tools-insp-" + id; let seen = null; try { seen = localStorage.getItem(seenKey); } catch (e) { }
+  if (seen != null && +s.insp > +seen) setTimeout(() => tell("Inspiration Awarded!", `<p class="sub">${esc(s.name)} now holds ${s.insp} Inspiration.</p>`), 50);
+  try { localStorage.setItem(seenKey, String(+s.insp || 0)); } catch (e) { }
+  const tabs = [["main", "Sheet"], ["features", "Features"], ["spells", "Spells"], ["effects", "Effects"], ["training", "Training"], ["log", "Log"]];
+  el.innerHTML = `<div class="card sheet">
+    <div class="titlerow"><div><h2>${esc(s.name)}</h2><p class="sub">${[s.species, classLine(s), s.background].filter(Boolean).map(esc).join(" &middot; ")}${pl ? ` &middot; at <a href="#/place/${esc(pl.id)}">${esc(pl.name)}</a>` : ""}</p></div>
+      <div class="row"><a class="sm" href="#/inv/pc:${esc(id)}">Inventory</a><button class="sm" id="edit">Edit</button>${registry.routes["import"] ? `<a class="sm" href="#/import/${esc(id)}">Update from a PDF</a>` : ""}${registry.routes["levelup"] ? `<a class="sm" href="#/levelup/${esc(id)}">Level up</a>` : ""}${s.lrest ? `<button class="sm" id="breakRest">Break the long rest</button>` : `<button class="sm" id="longRest">Begin long rest</button>`}${docHere(p) ? `<button class="sm" id="doctor">See the doctor</button>` : ""}</div></div>
+    <div class="row chips">${toArr(s.conditions).map(c => `<span class="chip bad">${esc(c)}</span>`).join("")}${s.conc ? `<span class="chip">Concentrating: ${esc(s.conc)}</span>` : ""}${ex ? `<span class="chip bad">Exhaustion ${ex}</span>` : ""}${s.lrest ? `<span class="chip good">Long rest: day ${+s.lrest.day || 0} of ${ruleNum("rest", "long_rest_days", 3)}${pl && pl.id !== s.lrest.place ? " (left the place: it breaks at the next dawn)" : ""}</span>` : ""}
+      <span class="chip ${+s.insp ? "good" : ""}">Inspiration ${+s.insp || 0}</span>${isKeeper() ? `<button class="sm" id="giveInsp">Award</button>` : ""}${+s.insp ? `<button class="sm" id="useInsp">Use one</button>` : ""}</div>
+    <div class="tabs">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div id="sheetBody"></div></div>`;
+  el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { try { localStorage.setItem(TAB_KEY, b.dataset.tab); } catch (e) { } sheetPage(id, el); fitFrame(); });
+  $("edit").onclick = () => editDialog(id);
+  if ($("longRest")) $("longRest").onclick = () => longRest(id);
+  if ($("breakRest")) $("breakRest").onclick = () => confirmBox("Break the Long Rest?", `${esc(s.name)} gives up the rest, and the days already spent count for nothing.`, "Break it", () => save(id, { lrest: null }, "breaking the long rest", { kind: "rest", text: say("sheet.restBroken", { name: s.name }), person: p && p.id }));
+  if ($("doctor")) $("doctor").onclick = () => doctorVisit(id);
+  if ($("giveInsp")) $("giveInsp").onclick = () => { const mx = ruleNum("inspiration", "max", 5); if ((+s.insp || 0) >= mx) return toast(`${s.name} already holds the most (${mx}).`); save(id, { insp: (+s.insp || 0) + 1 }, "awarding Inspiration", { kind: "insp", text: say("sheet.inspAward", { name: s.name }), person: p && p.id }); };
+  if ($("useInsp")) $("useInsp").onclick = () => save(id, { insp: Math.max(0, (+s.insp || 0) - 1) }, "using Inspiration", { kind: "insp", text: say("sheet.inspSpend", { name: s.name }), person: p && p.id });
+  const body = $("sheetBody");
+  ({ main: mainTab, features: featuresTab, spells: spellsTab, effects: effectsTab, training: trainingTab, log: logTab }[tab] || mainTab)(s, body, { p, ex, exp, lowHp });
+}
+
+/* ---------------- The main tab ---------------- */
+function mainTab(s, el, { p, ex, exp, lowHp }) {
+  const id = s.id, pb = prof(s);
+  const hd = {}; for (const c of toArr(s.classes)) { const k = "d" + dieOf(c); hd[k] = (hd[k] || 0) + (+c.level || 0); }
+  const atks = carriedAttacks(s), manual = toArr(s.attacks);
+  el.innerHTML = `
+    <div class="abil">${ABIL.map(a => `<div class="stat"><b>${sgn(mod(s.scores[a]))}</b><span>${ABIL_NAME[a]} ${s.scores[a]}</span><span class="mini">save ${sgn(saveBonus(s, a))}${(s.saves || {})[a] ? " &#9679;" : ""}</span></div>`).join("")}</div>
+    <div class="stats">
+      <div class="stat"><b>${s.ac != null ? s.ac : "-"}</b><span>Armor Class${s.acNote ? ` (${esc(s.acNote)})` : ""}${s.sinks ? `<br><span class="warn">Sinks or Swim</span>` : ""}</span></div>
+      <div class="stat"><b>${sgn(initiative(s))}</b><span>Initiative</span></div>
+      <div class="stat"><b>${sgn(pb)}</b><span>Proficiency, level ${level(s)}</span></div>
+      <div class="stat"><b>${esc((s.speed || {}).walk || 30)} ft</b><span>Speed${["fly", "swim", "climb"].filter(k => +(s.speed || {})[k]).map(k => `, ${k} ${(s.speed || {})[k]}`).join("")}</span></div>
+      <div class="stat"><b>${passive(s, "perception")}</b><span>Passive Perception, Insight ${passive(s, "insight")}, Investigation ${passive(s, "investigation")}</span></div>
+    </div>
+    <div class="block hp"><div class="titlerow"><h3>Hit Points: ${fmt(+s.hp || 0)} / ${fmt(+s.hpMax || 0)}${+s.temp ? ` <span class="chip good">+${s.temp} temp</span>` : ""}</h3>
+      ${lowHp ? `<span class="chip bad" title="A full hit die at every level, plus Constitution">Max should be ${exp}</span><button class="sm" id="fixHp">Fix it</button>` : ""}</div>
+      <div class="row"><input type="number" id="hpN" min="0" placeholder="amount" style="width:90px"><button class="sm" id="dmg">Damage</button><button class="sm" id="heal">Heal</button><button class="sm" id="tmp">Temp HP</button></div>
+      <div class="row">Hit Dice: ${Object.entries(hd).map(([d, n]) => { const used = +((s.hd || {})[d]) || 0; return `<span class="tracker">${d}: <button class="sm" data-hd="${d}" data-n="1">-</button><b>${n - used}</b>/${n}<button class="sm" data-hd="${d}" data-n="-1">+</button></span>`; }).join(" ") || "none"}</div>
+      ${(+s.hp || 0) <= 0 ? `<div class="row">Death saves: ${["s", "f"].map(k => `<span class="tracker">${k === "s" ? "successes" : "failures"} <button class="sm" data-ds="${k}" data-n="-1">-</button><b>${((s.death || {})[k]) || 0}</b><button class="sm" data-ds="${k}" data-n="1">+</button></span>`).join(" ")}</div>` : ""}
+      <div class="row">Exhaustion <span class="tracker"><button class="sm" data-ex="-1">-</button><b>${ex}</b><button class="sm" data-ex="1">+</button></span>${p ? "" : `<span class="mini">(not in a bunk, so kept on the sheet)</span>`}</div>
+      <div class="row">Conditions: ${CONDITIONS.map(c => `<label class="inline mini"><input type="checkbox" data-cond="${esc(c)}" ${toArr(s.conditions).includes(c) ? "checked" : ""}> ${c}</label>`).join("")}</div></div>
+    <div class="two">
+      <div><h3 class="sub3">Skills</h3><table class="skills">${SKILLS.map(([k, a, n]) => `<tr><td>${(s.skills || {})[k] === 2 ? "&#9679;&#9679;" : (s.skills || {})[k] ? "&#9679;" : "&#9675;"}</td><td>${n} <span class="mini">(${a})</span></td><td><b>${sgn(skillBonus(s, k))}</b></td></tr>`).join("")}</table></div>
+      <div><h3 class="sub3">Proficiencies and Senses</h3>
+        <p><b>Armor:</b> ${esc(toArr((s.profs || {}).armor).join(", ") || "none")}</p><p><b>Weapons:</b> ${esc(toArr((s.profs || {}).weapons).join(", ") || "none")}</p><p><b>Tools:</b> ${esc(toArr((s.profs || {}).tools).join(", ") || "none")}</p>
+        <p><b>Languages:</b> ${esc(toArr(s.languages).join(", ") || "none")}</p><p><b>Senses:</b> ${esc(s.senses || "none")}</p>${s.resist ? `<p><b>Resistances and immunities:</b> ${esc(s.resist)}</p>` : ""}</div>
+    </div>
+    <h3 class="sub3">Attacks</h3>
+    <div class="tablewrap"><table class="attacks"><thead><tr><th>Attack</th><th>To hit</th><th>Damage</th><th></th></tr></thead><tbody>
+      ${atks.map(a => { const g = (s.guns || {})[a.id] || {}; return `<tr><td>${esc(a.name)}${a.profd ? "" : ` <span class="chip bad">not proficient</span>`}<div class="mini">${esc(a.props)}</div></td><td><b>${sgn(a.hit)}</b>${a.finesse ? ` <select data-fin="${esc(a.id)}"><option value="str" ${a.ability === "str" ? "selected" : ""}>STR</option><option value="dex" ${a.ability === "dex" ? "selected" : ""}>DEX</option></select>` : ""}</td>
+        <td>${esc(a.dice)}${a.dmg ? sgn(a.dmg) : ""} ${esc(a.type)}${a.vers ? ` <span class="mini">(${esc(a.vers)}${a.dmg ? sgn(a.dmg) : ""} two-handed)</span>` : ""}</td>
+        <td class="acts">${a.ranged ? `<button class="sm" data-fire="${esc(a.id)}" ${g.wet && !a.sureFire ? "disabled" : ""}>Fire</button>${a.loading ? (g.unloaded ? `<button class="sm" data-load="${esc(a.id)}">Reload</button>` : "") : ""}${a.gun && !a.sureFire ? `<label class="inline mini"><input type="checkbox" data-wet="${esc(a.id)}" ${g.wet ? "checked" : ""}> wet</label>` : ""}` : ""}<input type="number" data-abonus="${esc(a.id)}" value="${+((s.atk || {})[a.id] || {}).bonus || 0}" title="a modifier of your own" style="width:52px"></td></tr>`; }).join("")}
+      ${manual.map((a, i) => `<tr><td>${esc(a.name)}${a.note ? `<div class="mini">${esc(a.note)}</div>` : ""}</td><td><b>${esc(a.hit || "")}</b></td><td>${esc(a.damage || "")}</td><td><button class="sm danger" data-delatk="${i}">Remove</button></td></tr>`).join("")}
+      ${!atks.length && !manual.length ? `<tr class="empty"><td colspan="4">Mark a weapon worn or wielded in the inventory, or add an attack by hand.</td></tr>` : ""}
+    </tbody></table></div>
+    <div class="row"><button class="sm" id="addAtk">Add an attack by hand</button></div>
+    ${s.companions || store.all("cards").some(c => c.owner === s.id) ? `<h3 class="sub3">Companions</h3><div class="dlist">${store.all("cards").filter(c => c.owner === s.id && !c.archived).map(c => `<div class="drow"><a href="#/card/${esc(c.id)}">${esc(c.name)}</a> <span class="tag">HP ${c.hp}/${c.hpMax}, AC ${c.ac}</span></div>`).join("")}</div>` : ""}`;
+  const n = () => Math.max(0, parseInt($("hpN").value) || 0);
+  $("dmg").onclick = () => { let a = n(); if (!a) return; let t = +s.temp || 0; const fromT = Math.min(t, a); t -= fromT; a -= fromT; const hp = Math.max(0, (+s.hp || 0) - a); save(s.id, { hp, temp: t }, "damage", hp === 0 && (+s.hp || 0) > 0 ? { kind: "hp", text: say("sheet.down", { name: s.name }), bad: true, person: p && p.id } : null); if (s.conc) toast(`Concentration on ${s.conc}: Constitution save DC ${Math.max(10, Math.floor((fromT + a) / 2))}.`); };
+  $("heal").onclick = () => { const a = n(); if (!a) return; save(s.id, { hp: Math.min(+s.hpMax || 0, (+s.hp || 0) + a), death: null }, "healing"); };
+  $("tmp").onclick = () => { const a = n(); save(s.id, { temp: Math.max(+s.temp || 0, a) }, "temporary hit points"); };
+  if ($("fixHp")) $("fixHp").onclick = () => save(s.id, { hpMax: exp, hp: Math.min(exp, (+s.hp || 0) + (exp - (+s.hpMax || 0))) }, "max hit points", { kind: "hp", text: say("sheet.maxFixed", { name: s.name, max: exp }), person: p && p.id });
+  el.querySelectorAll("[data-hd]").forEach(b => b.onclick = () => { const d = b.dataset.hd, used = Math.max(0, Math.min(hd[d], (+((s.hd || {})[d]) || 0) + +b.dataset.n)); save(s.id, { ["hd/" + d]: used }, "hit dice"); });
+  el.querySelectorAll("[data-ds]").forEach(b => b.onclick = () => { const k = b.dataset.ds, v = Math.max(0, Math.min(3, (((s.death || {})[k]) || 0) + +b.dataset.n)); save(s.id, { ["death/" + k]: v }, "a death save", v === 3 && k === "f" && (((s.death || {})[k]) || 0) < 3 ? { kind: "hp", text: say("sheet.deathFailed", { name: s.name }), bad: true } : null); });
+  el.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { const v = Math.max(0, Math.min(6, ex + +b.dataset.ex)); if (p) store.commit({ ["people/" + p.id + "/ex"]: v }, { label: "exhaustion" }); else save(s.id, { ex: v }, "exhaustion"); });
+  el.querySelectorAll("[data-cond]").forEach(c => c.onchange = () => { const list = toArr(s.conditions).filter(x => x !== c.dataset.cond); if (c.checked) list.push(c.dataset.cond); save(s.id, { conditions: list }, "a condition"); });
+  el.querySelectorAll("[data-fin]").forEach(x => x.onchange = () => save(s.id, { ["atk/" + x.dataset.fin + "/ability"]: x.value }, "finesse"));
+  el.querySelectorAll("[data-abonus]").forEach(x => x.onchange = () => save(s.id, { ["atk/" + x.dataset.abonus + "/bonus"]: parseInt(x.value) || 0 }, "an attack modifier"));
+  el.querySelectorAll("[data-wet]").forEach(x => x.onchange = () => save(s.id, { ["guns/" + x.dataset.wet + "/wet"]: x.checked }, "a wet gun"));
+  el.querySelectorAll("[data-load]").forEach(b => b.onclick = () => save(s.id, { ["guns/" + b.dataset.load + "/unloaded"]: false }, "reloading"));
+  el.querySelectorAll("[data-fire]").forEach(b => b.onclick = async () => {
+    const a = atks.find(x => x.id === b.dataset.fire); const g = (s.guns || {})[a.id] || {};
+    if (a.loading && g.unloaded) return toast("It needs reloading first.");
+    const kind = /crossbow/i.test(a.name) ? "bolt" : /blowgun/i.test(a.name) ? "needle" : /sling/i.test(a.name) ? "sling" : a.gun ? "ball" : "arrow";
+    const ok = await fireOne("pc:" + s.id, kind);
+    if (ok && a.loading) save(s.id, { ["guns/" + a.id + "/unloaded"]: true }, "firing");
+  });
+  el.querySelectorAll("[data-delatk]").forEach(b => b.onclick = () => { const list = manual.slice(); list.splice(+b.dataset.delatk, 1); save(s.id, { attacks: list }, "removing an attack"); });
+  $("addAtk").onclick = () => ask(`<h2>An Attack</h2><div class="grid"><label>Name</label><input type="text" name="n" required><label>To hit</label><input type="text" name="h" placeholder="+5"><label>Damage</label><input type="text" name="d" placeholder="1d8+3 piercing"><label>Note</label><input type="text" name="note"></div>`, fd => save(s.id, { attacks: manual.concat([{ name: fd.get("n"), hit: fd.get("h"), damage: fd.get("d"), note: fd.get("note") }]), ["inPlay/attacks"]: true }, "an attack"), "Add");
+}
+
+/* ---------------- Features ---------------- */
+const REFRESH = { short: "short rest (dawn)", long: "long rest", dawn: "dawn", day: "each day", "": "no refresh" };
+function featuresTab(s, el) {
+  const fs = toArr(s.features);
+  el.innerHTML = `<div class="dlist">${fs.map((f, i) => `<div class="drow feature"><div class="row" style="justify-content:space-between"><b>${esc(f.name)}</b>${f.inPlay ? `<span class="chip">changed in play</span>` : ""}
+      ${f.max ? `<span class="tracker"><button class="sm" data-use="${i}" data-n="1">Use</button><b>${f.max - (f.used || 0)}</b>/${f.max}<button class="sm" data-use="${i}" data-n="-1">+</button> <span class="mini">${esc(REFRESH[f.refresh || ""] || "")}</span></span>` : ""}</div>
+      ${f.text ? `<div class="mini ftext">${esc(f.text).replace(/\n/g, "<br>")}</div>` : ""}<div class="row"><button class="sm" data-fedit="${i}">Edit</button></div></div>`).join("") || `<p class="note">No features yet. Bring the character in from a PDF, or add them by hand.</p>`}</div>
+    <div class="row"><button id="addFeat">Add a feature</button></div>`;
+  el.querySelectorAll("[data-use]").forEach(b => b.onclick = () => { const i = +b.dataset.use, f = fs[i], used = Math.max(0, Math.min(f.max, (f.used || 0) + +b.dataset.n)); save(s.id, { ["features/" + i + "/used"]: used }, "using " + f.name); });
+  const dlg = (i) => { const f = i == null ? {} : fs[i]; ask(`<h2>${i == null ? "A Feature" : esc(f.name)}</h2><div class="grid"><label>Name</label><input type="text" name="n" value="${esc(f.name || "")}" required><label>Uses</label><input type="number" name="m" min="0" value="${f.max || 0}"><label>Refresh</label><select name="r">${Object.entries(REFRESH).map(([k, l]) => `<option value="${k}" ${(f.refresh || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select><label>Text</label><textarea name="t" rows="6">${esc(f.text || "")}</textarea></div>`, fd => {
+    const nf = Object.assign({}, f, { name: String(fd.get("n")).trim(), max: parseInt(fd.get("m")) || 0, refresh: fd.get("r"), text: fd.get("t"), inPlay: true });
+    const list = fs.slice(); if (i == null) { nf.id = uid("f"); list.push(nf); } else list[i] = nf;
+    save(s.id, { features: list }, "a feature");
+  }, "Keep it", { extraButtons: i == null ? "" : `<button type="button" class="danger" id="fdel">Remove</button>` });
+    const d = document.getElementById("fdel"); if (d) d.onclick = () => { closeAll(); const list = fs.slice(); list.splice(i, 1); save(s.id, { features: list }, "removing a feature"); }; };
+  el.querySelectorAll("[data-fedit]").forEach(b => b.onclick = () => dlg(+b.dataset.fedit));
+  $("addFeat").onclick = () => dlg(null);
+}
+
+/* ---------------- Spells ---------------- */
+function spellsTab(s, el) {
+  const casting = toArr(s.casting).length ? toArr(s.casting) : toArr(s.classes).filter(c => DEFAULT_ABIL[lc(c.name)] && (lc(c.name) !== "fighter" && lc(c.name) !== "rogue" || THIRD[lc(c.name)].test(c.sub || ""))).map(c => ({ cls: c.name, ability: DEFAULT_ABIL[lc(c.name)] }));
+  const max = slotMax(s), pc = pact(s), spells = toArr(s.spells);
+  const byLvl = {}; spells.forEach((sp, i) => (byLvl[+sp.level || 0] = byLvl[+sp.level || 0] || []).push([sp, i]));
+  const limits = casting.map(c => ({ c, lim: prepLimit(s, c.cls, c.ability), n: spells.filter(x => lc(x.cls || "") === lc(c.cls) && x.prepared && !x.always && +x.level > 0).length }));
+  el.innerHTML = `<div class="stats">${casting.map(c => `<div class="stat"><b>DC ${spellDC(s, c.ability)}</b><span>${esc(c.cls)}: ${ABIL_NAME[c.ability]}, attack ${sgn(spellAtk(s, c.ability))}</span></div>`).join("") || `<p class="note">No spellcasting.</p>`}</div>
+    ${limits.filter(x => x.lim != null).map(x => `<p class="${x.n > x.lim ? "warn" : "mini"}">${esc(x.c.cls)}: ${x.n} of ${x.lim} prepared.</p>`).join("")}
+    ${max.length ? `<div class="row">Slots: ${max.map((n, i) => { const used = +((s.slots || {})[i + 1]) || 0; return `<span class="tracker">${i + 1}: <button class="sm" data-slot="${i + 1}" data-n="1">-</button><b>${n - used}</b>/${n}<button class="sm" data-slot="${i + 1}" data-n="-1">+</button></span>`; }).join(" ")}</div>` : ""}
+    ${pc ? `<div class="row">Pact slots (level ${pc.lv}): <span class="tracker"><button class="sm" data-pact="1">-</button><b>${pc.n - (+s.pact || 0)}</b>/${pc.n}<button class="sm" data-pact="-1">+</button></span> <span class="mini">back at every dawn</span></div>` : ""}
+    ${Object.keys(byLvl).sort((a, b) => a - b).map(l => `<h3 class="sub3">${+l ? "Level " + l : "Cantrips"}</h3><div class="dlist">${byLvl[l].map(([sp, i]) => `<div class="drow"><div class="row" style="justify-content:space-between"><span>${+l ? `<input type="checkbox" data-prep="${i}" ${sp.prepared || sp.always ? "checked" : ""} ${sp.always ? "disabled" : ""}>` : ""} <b>${esc(sp.name)}</b> <span class="tag">${esc(sp.cls || "")}${sp.ritual ? " &middot; ritual" : ""}${sp.conc ? " &middot; concentration" : ""}${sp.always ? " &middot; always prepared" : ""}</span></span><span class="row">${sp.conc ? `<button class="sm" data-conc="${i}">Concentrate</button>` : ""}<button class="sm" data-sedit="${i}">Card</button></span></div></div>`).join("")}</div>`).join("") || `<p class="note">No spells written down.</p>`}
+    <div class="row"><button id="addSpell">Add a spell</button>${s.conc ? `<button id="dropConc">End concentration on ${esc(s.conc)}</button>` : ""}</div>`;
+  el.querySelectorAll("[data-slot]").forEach(b => b.onclick = () => { const l = b.dataset.slot, used = Math.max(0, Math.min(max[l - 1], (+((s.slots || {})[l]) || 0) + +b.dataset.n)); save(s.id, { ["slots/" + l]: used }, "a spell slot"); });
+  el.querySelectorAll("[data-pact]").forEach(b => b.onclick = () => save(s.id, { pact: Math.max(0, Math.min(pc.n, (+s.pact || 0) + +b.dataset.pact)) }, "a pact slot"));
+  el.querySelectorAll("[data-prep]").forEach(c => c.onchange = () => {
+    const sp = spells[+c.dataset.prep], lim = limits.find(x => lc(x.c.cls) === lc(sp.cls || ""));
+    if (c.checked && lim && lim.lim != null && lim.n >= lim.lim) { c.checked = false; return toast(`${sp.cls} can prepare only ${lim.lim}.`); }
+    save(s.id, { ["spells/" + c.dataset.prep + "/prepared"]: c.checked }, "preparing a spell");
+  });
+  el.querySelectorAll("[data-conc]").forEach(b => b.onclick = () => { const sp = spells[+b.dataset.conc]; save(s.id, { conc: sp.name }, "concentration"); if (s.conc && s.conc !== sp.name) toast(`Concentration on ${s.conc} ends.`); });
+  if ($("dropConc")) $("dropConc").onclick = () => save(s.id, { conc: null }, "ending concentration");
+  const dlg = (i) => { const sp = i == null ? {} : spells[i]; ask(`<h2>${i == null ? "A Spell" : esc(sp.name)}</h2><div class="grid"><label>Name</label><input type="text" name="n" value="${esc(sp.name || "")}" required><label>Level</label><input type="number" name="l" min="0" max="9" value="${sp.level || 0}"><label>Class</label><input type="text" name="c" value="${esc(sp.cls || (casting[0] || {}).cls || "")}"><label>Ritual</label><input type="checkbox" name="r" ${sp.ritual ? "checked" : ""}><label>Concentration</label><input type="checkbox" name="k" ${sp.conc ? "checked" : ""}><label>Always prepared</label><input type="checkbox" name="a" ${sp.always ? "checked" : ""}><label>Text</label><textarea name="t" rows="7">${esc(sp.text || "")}</textarea></div>`, fd => {
+    const ns = Object.assign({}, sp, { name: String(fd.get("n")).trim(), level: parseInt(fd.get("l")) || 0, cls: String(fd.get("c") || ""), ritual: !!fd.get("r"), conc: !!fd.get("k"), always: !!fd.get("a"), text: fd.get("t") });
+    const list = spells.slice(); if (i == null) { ns.id = uid("s"); list.push(ns); } else list[i] = ns;
+    save(s.id, { spells: list, ["inPlay/spells"]: true }, "a spell");
+  }, "Keep it", { wide: true, extraButtons: i == null ? "" : `<button type="button" class="danger" id="sdel">Remove</button>` });
+    const d = document.getElementById("sdel"); if (d) d.onclick = () => { closeAll(); const list = spells.slice(); list.splice(i, 1); save(s.id, { spells: list }, "removing a spell"); }; };
+  el.querySelectorAll("[data-sedit]").forEach(b => b.onclick = () => dlg(+b.dataset.sedit));
+  $("addSpell").onclick = () => SPELL_PICKER ? SPELL_PICKER(s, casting, () => dlg(null)) : dlg(null);
+}
+/* The index, when it's built, offers its spell lists here. */
+let SPELL_PICKER = null;
+export const setSpellPicker = f => { SPELL_PICKER = f; };
+
+/* ---------------- Effects ---------------- */
+function effectsTab(s, el) {
+  const fx = Object.entries(s.effects || {});
+  const draughts = fx.filter(([, e]) => e.draught).length, lim = ruleNum("effects", "draught_limit", 2);
+  el.innerHTML = `<div class="dlist">${fx.map(([k, e]) => `<div class="drow"><div class="row" style="justify-content:space-between"><span><b>${esc(e.name)}</b> <span class="tag">${esc(e.from || "")}${e.until ? " &middot; until " + esc(e.until === "dawn" ? "the next dawn" : e.until === "long" ? "a long rest" : e.until) : ""}${e.draught ? " &middot; draught" : ""}</span></span><button class="sm danger" data-endfx="${esc(k)}">End</button></div>${e.text ? `<div class="mini">${esc(e.text)}</div>` : ""}</div>`).join("") || `<p class="note">No effects.</p>`}</div>
+    ${draughts > lim ? `<p class="warn">More than ${lim} draughts at once.</p>` : ""}
+    <div class="row"><button id="addFx">Add an effect</button></div>`;
+  el.querySelectorAll("[data-endfx]").forEach(b => b.onclick = () => save(s.id, { ["effects/" + b.dataset.endfx]: null }, "an effect ends"));
+  $("addFx").onclick = () => ask(`<h2>An Effect</h2><div class="grid"><label>Name</label><input type="text" name="n" required><label>What it does</label><textarea name="t" rows="3"></textarea><label>Lasts until</label><select name="u"><option value="dawn">the next dawn</option><option value="long">a long rest</option><option value="">it's ended by hand</option></select><label>A draught or tincture</label><input type="checkbox" name="d"></div>`, fd => {
+    if (fd.get("d") && draughts >= lim) return toast(`Only ${lim} draughts at once.`);
+    save(s.id, { ["effects/" + uid("e")]: { name: fd.get("n"), text: fd.get("t"), until: fd.get("u"), draught: !!fd.get("d"), date: store.get("meta/date") } }, "an effect");
+  }, "Add");
+}
+
+/* ---------------- Training ---------------- */
+const CATS = [["skill", "A skill"], ["tool", "A tool"], ["language", "A language"], ["vehicle", "A vehicle"], ["weapon", "A single weapon"], ["light armor", "Light armor"], ["medium armor", "Medium armor"], ["heavy armor", "Heavy armor"]];
+function trainingTab(s, el) {
+  const tr = toArr(s.training);
+  el.innerHTML = `<p class="sub">Training happens at dawn: tick "Trained today" and the day counts (half a day at sea, a full day sailing under an expert for water vehicles).</p>
+    <div class="dlist">${tr.map((t, i) => `<div class="drow"><div class="row" style="justify-content:space-between"><span><b>${esc(t.what)}</b> <span class="tag">${esc(t.cat)}${t.trainer ? ", with " + esc(t.trainer) : ""}</span></span><span>${t.learned ? `<span class="chip good">learned in play</span>` : `${fmt(t.done || 0)} of ${t.need} days <label class="inline"><input type="checkbox" data-today="${i}" ${t.today ? "checked" : ""}> Trained today</label>`}</span></div></div>`).join("") || `<p class="note">Nothing being learned.</p>`}</div>
+    <div class="row"><button id="addTrain">Begin training</button></div>`;
+  el.querySelectorAll("[data-today]").forEach(c => c.onchange = () => save(s.id, { ["training/" + c.dataset.today + "/today"]: c.checked }, "a day of training"));
+  $("addTrain").onclick = () => {
+    const experts = sheets().filter(x => x.id !== s.id).map(x => x.name).concat(store.all("cards").filter(c => !c.archived).map(c => c.name));
+    ask(`<h2>Begin Training</h2><div class="grid"><label>What</label><input type="text" name="w" required placeholder="Navigator's tools, Elvish, cutlass..."><label>Kind</label><select name="c">${CATS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select><label>Teacher</label><input type="text" name="t" list="experts"><datalist id="experts">${experts.map(n => `<option value="${esc(n)}">`).join("")}</datalist></div><p class="note">Only an expert can teach: the Keeper's say for NPCs, expertise for PCs.</p>`, fd => {
+      const cat = fd.get("c"), need = ruleNum("training", cat, 20);
+      save(s.id, { training: tr.concat([{ id: uid("t"), what: String(fd.get("w")).trim(), cat, trainer: String(fd.get("t") || ""), need, done: 0, today: false }]) }, "training", { kind: "train", text: say("sheet.training", { name: s.name, what: fd.get("w") }) });
+    }, "Begin");
+  };
+}
+function logTab(s, el) { const p = personOf(s.id); el.innerHTML = renderLog(entries({}).filter(e => (p && (e.person === p.id || toArr(e.people).includes(p.id))) || String(e.text).includes(s.name)), { max: 80 }); }
+
+/* ---------------- Editing (anyone may) ---------------- */
+function editDialog(id) {
+  const s = sheetOf(id);
+  const L = (a) => toArr(a).join(", ");
+  ask(`<h2>Edit ${esc(s.name)}</h2><div class="grid">
+    <label>Name</label><input type="text" name="name" value="${esc(s.name)}"><label>Player</label><input type="text" name="player" value="${esc(s.player || "")}">
+    <label>Called</label><select name="pronoun">${[["he", "he / him"], ["she", "she / her"], ["they", "they / them"]].map(([v, l]) => `<option value="${v}" ${(s.pronoun || "they") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <label>Species</label><input type="text" name="species" value="${esc(s.species || "")}"><label>Background</label><input type="text" name="background" value="${esc(s.background || "")}">
+    <label>Classes</label><input type="text" name="classes" value="${esc(toArr(s.classes).map(c => `${c.name}${c.sub ? " (" + c.sub + ")" : ""} ${c.level}`).join(", "))}" placeholder="Paladin (Oath of Vengeance) 3, Warlock 2">
+    ${ABIL.map(a => `<label>${ABIL_NAME[a]}</label><span class="row"><input type="number" name="${a}" value="${s.scores[a]}" style="width:70px"><label class="inline mini"><input type="checkbox" name="save-${a}" ${(s.saves || {})[a] ? "checked" : ""}> save</label></span>`).join("")}
+    <label>Skills</label><div class="choices">${SKILLS.map(([k, , n]) => `<label class="inline mini">${n} <select name="sk-${k}"><option value="0">-</option><option value="1" ${(s.skills || {})[k] === 1 ? "selected" : ""}>prof</option><option value="2" ${(s.skills || {})[k] === 2 ? "selected" : ""}>expert</option></select></label>`).join("")}</div>
+    <label>Jack of All Trades</label><input type="checkbox" name="jack" ${s.jack ? "checked" : ""}>
+    <label>Armor Class</label><span class="row"><input type="number" name="ac" value="${s.ac ?? ""}" style="width:70px"><input type="text" name="acNote" value="${esc(s.acNote || "")}" placeholder="how"><label class="inline mini"><input type="checkbox" name="sinks" ${s.sinks ? "checked" : ""}> Sinks or Swim (medium or heavy armor)</label></span>
+    <label>Hit point maximum</label><input type="number" name="hpMax" value="${s.hpMax ?? ""}">
+    <label>Speed</label><span class="row">${["walk", "swim", "climb", "fly"].map(k => `${k} <input type="number" name="sp-${k}" value="${(s.speed || {})[k] ?? (k === "walk" ? 30 : 0)}" style="width:60px">`).join(" ")}</span>
+    <label>Senses</label><input type="text" name="senses" value="${esc(s.senses || "")}"><label>Languages</label><input type="text" name="languages" value="${esc(L(s.languages))}">
+    <label>Resistances</label><input type="text" name="resist" value="${esc(s.resist || "")}">
+    <label>Armor</label><input type="text" name="armor" value="${esc(L((s.profs || {}).armor))}"><label>Weapons</label><input type="text" name="weapons" value="${esc(L((s.profs || {}).weapons))}"><label>Tools</label><input type="text" name="tools" value="${esc(L((s.profs || {}).tools))}">
+    <label>Initiative extra</label><input type="number" name="init" value="${(s.misc || {}).init || 0}"></div>
+    ${isKeeper() ? `<div class="row keeperrow"><button type="button" class="danger" id="retire">Retire or died...</button></div>` : ""}`, fd => {
+    const g = k => String(fd.get(k) || "").trim(), list = k => g(k).split(",").map(x => x.trim()).filter(Boolean);
+    const classes = g("classes").split(",").map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^(.+?)(?:\s*\((.+)\))?\s+(\d+)$/); return m ? { name: m[1].trim(), sub: m[2] || "", level: +m[3], die: "d" + (HIT_DIE[lc(m[1].trim())] || 8) } : null; }).filter(Boolean);
+    const u = { name: g("name") || s.name, player: g("player"), pronoun: g("pronoun") || "they", species: g("species"), background: g("background"), classes, jack: !!fd.get("jack"), ac: g("ac") === "" ? null : +g("ac"), acNote: g("acNote"), sinks: !!fd.get("sinks"), hpMax: g("hpMax") === "" ? null : +g("hpMax"),
+      senses: g("senses"), languages: list("languages"), resist: g("resist"), profs: { armor: list("armor"), weapons: list("weapons"), tools: list("tools") }, "misc/init": parseInt(g("init")) || 0 };
+    for (const a of ABIL) { u["scores/" + a] = parseInt(fd.get(a)) || 10; u["saves/" + a] = !!fd.get("save-" + a); }
+    for (const [k] of SKILLS) u["skills/" + k] = +fd.get("sk-" + k) || 0;
+    for (const k of ["walk", "swim", "climb", "fly"]) u["speed/" + k] = parseInt(fd.get("sp-" + k)) || 0;
+    if (s.hp == null && u.hpMax) u.hp = u.hpMax;
+    save(id, u, "editing the sheet");
+  }, "Keep it", { wide: true });
+  const r = document.getElementById("retire"); if (r) r.onclick = () => {
+    closeAll();
+    ask(`<h2>${esc(s.name)}</h2><div class="choices"><label class="inline"><input type="radio" name="w" value="retire" checked> Retired</label><label class="inline"><input type="radio" name="w" value="died"> Died</label></div>`, fd => {
+      const w = fd.get("w"), p = personOf(id);
+      const go2 = async () => { if (p) await removePeople([p.id], w); else await save(id, { archived: { way: w, at: Date.now(), date: store.get("meta/date") } }, w); go("sheets"); };
+      confirmTwice(w === "died" ? "A Death" : "Retire", `${s.name} is laid away, not deleted.`, "So be it", go2);
+    }, "Next");
+  };
+}
+
+/* ---------------- Rests ---------------- */
+/* A long rest is begun in port and counted one dawn at a time: each dawn at the same place,
+   fed in full where a hold keeps count, is a day. After long_rest_days days it is complete.
+   Leaving the place or going short breaks it, and it can be broken by hand. */
+/* What a long rest gives back: hit points, all the Hit Dice, slots, features and effects that
+   refresh, death saves, and all exhaustion. Diseases stay. */
+function restUpdates(who, sheetGet = sheetOf, personGet = personOf) {
+  const u = {}, names = [];
+  for (const sid of who) {
+      const x = sheetGet(sid); if (!x) continue; names.push(x.name);
+      u["sheets/" + sid + "/hp"] = +x.hpMax || x.hp || 0; u["sheets/" + sid + "/temp"] = 0; u["sheets/" + sid + "/death"] = null; u["sheets/" + sid + "/slots"] = null; u["sheets/" + sid + "/pact"] = 0;
+      u["sheets/" + sid + "/hd"] = null; // every Hit Die back
+      toArr(x.features).forEach((f, i) => { if (f.max && ["short", "long", "dawn", "day"].includes(f.refresh || "")) u["sheets/" + sid + "/features/" + i + "/used"] = 0; });
+      for (const [k, e] of Object.entries(x.effects || {})) if (e && (e.until === "long" || e.until === "dawn")) u["sheets/" + sid + "/effects/" + k] = null;
+      const pp = personGet(sid); if (pp && (pp.ex || 0) > 0) u["people/" + pp.id + "/ex"] = 0;
+    }
+  return { u, names };
+}
+const restKinds = () => String(rule("rest", "long_rest_places", "store, ashore")).split(",").map(x => x.trim());
+async function longRest(id, chosen) {
+  const s = sheetOf(id), p = personOf(id), pl = p ? place(p.place) : null;
+  const okKinds = restKinds(), days = ruleNum("rest", "long_rest_days", 3);
+  if (!pl) return restWhere(s, okKinds);
+  if (!okKinds.includes(pl.kind)) return tell("No Long Rest Here", `<p class="sub">A long rest is ${days} days, and must be taken in port: ashore or at a storehouse. ${esc(pl.name)} is neither.</p>`);
+  const begin = () => save(id, { lrest: { place: pl.id, day: 0, date: store.get("meta/date") || null } }, "beginning a long rest", { kind: "rest", text: say("sheet.restBegun", { name: s.name, place: pl.name }), place: pl.id, person: p.id });
+  if (chosen) return begin();
+  confirmBox("Begin a Long Rest", `${esc(s.name)} rests at ${esc(pl.name)}. Each dawn that breaks there counts a day${pl.kind === "store" ? ", so long as the stores feed them in full" : ""}. After ${days} days the long rest is complete: hit points, every Hit Die, spell slots, uses and all exhaustion come back. Leaving, or going short, breaks it.`, "Begin", begin);
+}
+/* No bunk yet: say where they rest, in the same pop-up, and the rest begins there. */
+function restWhere(s, okKinds) {
+  const spots = places().filter(p => okKinds.includes(p.kind));
+  ask(`<h2>Where Does ${esc(s.name)} Rest?</h2><p class="sub">${esc(s.name)} has no bunk yet. Choose where to rest, and the long rest begins there, a day for each dawn. ${esc(s.name)} keeps that bunk afterwards.</p>
+    <div class="grid"><label>Rest at</label><select name="at">${spots.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}<option value="__new">A new place ashore...</option></select>
+    <label>Its name</label><input type="text" name="newName" placeholder="only for a new place, e.g. The Gull and Lantern"></div>`, async fd => {
+    let pid = fd.get("at");
+    if (pid === "__new") {
+      const name = String(fd.get("newName") || "").trim(); if (!name) return toast("Give the new place a name.");
+      pid = uid("pl");
+      await store.commit({ ["places/" + pid]: { name, kind: "ashore", order: Date.now() } }, { label: "adding " + name, log: { kind: "place", text: say("people.ashore", { place: name }), place: pid } });
+    }
+    await addRow(pid, { name: s.name, link: { type: "pc", id: s.id } });
+    longRest(s.id, true);
+  }, "Rest there");
+}
+/* At each dawn: count the day, or break the rest. */
+function dawnLongRest(ctx, p, pid) {
+  const sid = p.link.id, s = ctx.get("sheets/" + sid); if (!s || !s.lrest) return;
+  const pl = store.get("places/" + pid) || {}, rp = store.get("places/" + s.lrest.place) || {}, P = "sheets/" + sid + "/lrest";
+  if (s.lrest.place !== pid) { ctx.set(P, null); ctx.line(say("sheet.restLeft", { name: s.name, place: rp.name || "port" }), { place: pid, kind: "rest" }); return; }
+  const held = pl.kind === "ship" || pl.kind === "store";
+  if (held && ctx.get("people/" + p.id + "/wentShort")) { ctx.set(P, null); ctx.line(say("sheet.restShort", { name: s.name, place: pl.name }), { place: pid, kind: "rest", bad: true }); return; }
+  const day = (+s.lrest.day || 0) + 1, days = ruleNum("rest", "long_rest_days", 3);
+  if (day < days) { ctx.set(P + "/day", day); ctx.line(say("sheet.restDay", { name: s.name, place: pl.name, day, days }), { place: pid, kind: "rest" }); return; }
+  const { u } = restUpdates([sid], i => ctx.get("sheets/" + i), () => Object.assign({ id: p.id }, ctx.get("people/" + p.id)));
+  for (const k in u) ctx.set(k, u[k]);
+  ctx.set(P, null);
+  ctx.line(say("sheet.restDone", { name: s.name, place: pl.name }), { place: pid, kind: "rest" });
+}
+/* The Keeper's refresh: the long rest's benefits for the ticked, with no days passing and no food eaten. */
+function keeperRefresh(ids) {
+  if (!ids.length) return toast("Tick who's refreshed.");
+  const names = ids.map(i => (sheetOf(i) || {}).name).filter(Boolean);
+  confirmBox("Refresh Them", `${names.join(", ")} get everything a long rest gives back: hit points, every Hit Die, spell slots, uses, and all exhaustion. No days pass and nothing is eaten.`, "Refresh", () => {
+    const { u, names: got } = restUpdates(ids);
+    for (const i of ids) if ((sheetOf(i) || {}).lrest) u["sheets/" + i + "/lrest"] = null;
+    store.commit(u, { label: "the Keeper's refresh", log: { kind: "rest", text: say("sheet.refreshed", { names: got.join(", "), count: got.length }) } });
+  });
+}
+
+/* ---------------- The doctor ---------------- */
+/* A place ashore may keep a doctor (the Keeper says so). A sick soul there may see the doctor once a day,
+   for the fee: the disease save is rolled again with advantage, and one pass cures it outright.
+   Exhaustion it already laid on stays until a long rest. */
+const DISEASES = { flux: ["Bilge Flux", 13], rot: ["Rot Gut", 12], fever: ["Fish Fever", 14] };
+const docFee = pl => +pl.docFee || ruleNum("rest", "doctor_fee", 100);
+const ills = p => Object.keys(DISEASES).filter(k => p && p[k]);
+function docHere(p) { const pl = p && place(p.place); return !!(pl && pl.kind === "ashore" && pl.doctor && ills(p).length); }
+function doctorVisit(id) {
+  const s = sheetOf(id), p = personOf(id), pl = p && place(p.place); if (!docHere(p)) return;
+  const today = store.get("meta/date") ? fmtDate(store.get("meta/date")) : "";
+  if (today && p.docDay === today) return toast(`${s.name} has seen the doctor today already. Come back after the next dawn.`);
+  const fee = docFee(pl), ks = ills(p);
+  ask(`<h2>The Doctor at ${esc(pl.name)}</h2><p class="sub">${fee} SH a visit, once a day. The disease save is rolled again with advantage, and one pass cures it outright. Exhaustion it already laid on stays until a long rest.</p>
+    <div class="grid"><label>The illness</label><select name="k">${ks.map(k => `<option value="${k}">${DISEASES[k][0]}</option>`).join("")}</select>
+    <label>The save</label><div class="choices"><label class="inline"><input type="radio" name="r" value="auto" checked> Roll it for me (with advantage)</label><label class="inline"><input type="radio" name="r" value="pass"> Passed at the table</label><label class="inline"><input type="radio" name="r" value="fail"> Failed at the table</label></div>
+    <label>Paid from</label><select name="from"><option value="pc-${esc(id)}">${esc(s.name)}'s purse</option><option value="party">The Party Chest</option></select></div>`, fd => {
+    const k = fd.get("k"), how = fd.get("r");
+    payDialog(fee, fd.get("from"), "a doctor's visit", async () => {
+      let pass = how === "pass", note = "";
+      if (how === "auto") { const a = rnd(20), b = rnd(20), tot = Math.max(a, b) + (+p.con || 0); pass = tot >= DISEASES[k][1]; note = ` (${tot} vs DC ${DISEASES[k][1]})`; }
+      const u = { ["people/" + p.id + "/docDay"]: today || String(Date.now()) };
+      if (pass) { u["people/" + p.id + "/" + k] = null; if (k === "flux") u["people/" + p.id + "/fluxLv"] = null; if (k === "fever") u["people/" + p.id + "/feverP"] = null; }
+      const text = say("sheet.doctor", { name: s.name, place: pl.name, fee: fee + " SH" }) + (pass ? " " + say("sheet.cured", { name: s.name, disease: DISEASES[k][0] }) : "");
+      await store.commit(u, { label: "a doctor's visit", log: { kind: "rest", text, place: pl.id, person: p.id } });
+      toast(pass ? `Cured of ${DISEASES[k][0]}${note}.` : `Not cured this time${note}. Try again after the next dawn.`);
+    });
+  }, "Pay and see the doctor");
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-doctor]"); if (!b) return;
+  const pl = place(b.dataset.doctor); if (!pl || !isKeeper()) return;
+  ask(`<h2>A Doctor at ${esc(pl.name)}?</h2><div class="grid"><label>Doctor</label><label class="inline"><input type="checkbox" name="on" ${pl.doctor ? "checked" : ""}> A doctor keeps a practice here</label>
+    <label>Fee</label><input type="number" name="fee" min="0" value="${docFee(pl)}"></div>`, fd => {
+    store.commit({ ["places/" + pl.id + "/doctor"]: fd.get("on") ? true : null, ["places/" + pl.id + "/docFee"]: Math.max(0, parseInt(fd.get("fee")) || 0) || null }, { label: "the doctor at " + pl.name });
+  }, "Keep it");
+});
+PLACE_EXTRAS.push(pid => { const pl = place(pid); if (!pl || pl.kind !== "ashore") return "";
+  return `<p class="mini">${pl.doctor ? `A doctor keeps a practice here: ${docFee(pl)} SH a visit, from a sick soul's sheet.` : ""}${isKeeper() ? ` <button class="sm keeperbtn" data-doctor="${esc(pid)}">${pl.doctor ? "The doctor" : "Add a doctor"}</button>` : ""}</p>`; });
+/* The short rest is the night before each dawn: one pop-up for everyone, filled in by one person. */
+function shortRestRows(ctx, pid) {
+  return peopleAt(pid).filter(p => p.link && p.link.type === "pc").map(p => ({ p, s: sheetOf(p.link.id) })).filter(x => x.s);
+}
+export function shortRestDialog(rows, placeNames) {
+  if (!rows.length) return;
+  const kits = id => itemsAt("pc:" + id).concat(itemsAt("chest:party")).filter(i => /healer'?s kit/i.test(i.name) && (i.charges == null ? (i.qty || 1) > 0 : i.charges > 0));
+  const html = rows.map(({ s, p }) => {
+    const tot = {}; for (const c of toArr(s.classes)) { const k = "d" + dieOf(c); tot[k] = (tot[k] || 0) + (+c.level || 0); }
+    const left = Object.entries(tot).map(([d, n]) => [d, n - (+((s.hd || {})[d]) || 0)]).filter(([, n]) => n > 0);
+    const rested = p.rested !== false;
+    return `<div class="drow"><div class="row" style="justify-content:space-between"><b>${esc(s.name)}</b><span class="tag">HP ${s.hp}/${s.hpMax}${rested ? "" : " &middot; kept the watch: no short rest"}</span></div>
+      ${rested ? `<div class="row">${left.map(([d, n]) => `<label class="inline">${d} <input type="number" name="hd-${esc(s.id)}-${d}" min="0" max="${n}" value="0" style="width:56px"> of ${n}</label>`).join("") || `<span class="mini">No Hit Dice left.</span>`}
+        <label class="inline"><input type="checkbox" name="kit-${esc(s.id)}"> Tended with a healer's kit</label>
+        <label class="inline"><input type="checkbox" name="tonic-${esc(s.id)}"> Sailor's tonic (2 dice per die)</label>
+        ${(p.ex || 0) > 0 ? `<label class="inline"><input type="checkbox" name="ex-${esc(s.id)}"> One level of hunger, thirst, sleep or weather exhaustion goes (ate and drank)</label>` : ""}
+        ${toArr(s.casting).length || slotMax(s).length ? `<label class="inline">Slots recovered, levels <input type="text" name="slots-${esc(s.id)}" placeholder="e.g. 1,2" style="width:80px"> <span class="mini">(combined up to ${Math.ceil(level(s) / 2)}, none ${ruleNum("spell_recovery", "below_level", 6)}th or higher)</span></label>` : ""}</div>` : ""}</div>`;
+  }).join("");
+  ask(`<h2>The Night's Short Rest</h2><p class="sub">${esc(placeNames)}. Hit Dice need a healer's kit to tend them. Short-rest features and pact slots come back for everyone who rested, and one use of Rage.</p><div class="dlist">${html}</div>`, async fd => {
+    const u = {}, lines = [];
+    for (const { s, p } of rows) {
+      if (p.rested === false) continue;
+      const P = "sheets/" + s.id + "/";
+      const oneBack = String(rule("rest", "short_rest_one_back", "Rage")).split(",").map(x => lc(x.trim())).filter(Boolean);
+      toArr(s.features).forEach((f, i) => {
+        if (f.max && f.used && ["short", "dawn", "day"].includes(f.refresh || "")) u[P + "features/" + i + "/used"] = 0;
+        else if (f.max && +f.used > 0 && f.refresh === "long" && oneBack.some(k => { const n = lc(String(f.name || "").trim()); return n === k || n.startsWith(k + " ("); })) u[P + "features/" + i + "/used"] = +f.used - 1;
+      });
+      if (pact(s)) u[P + "pact"] = 0;
+      if (fd.get("ex-" + s.id) && (p.ex || 0) > 0) u["people/" + p.id + "/ex"] = p.ex - 1;
+      const sl = String(fd.get("slots-" + s.id) || "").split(",").map(x => parseInt(x)).filter(x => x > 0 && x < ruleNum("spell_recovery", "below_level", 6));
+      if (sl.length) {
+        if (sum(sl) > Math.ceil(level(s) / 2)) lines.push(`${s.name}: those slots come to more than ${Math.ceil(level(s) / 2)} levels, so none were recovered.`);
+        else { const used = Object.assign({}, s.slots || {}); for (const l of sl) used[l] = Math.max(0, (+used[l] || 0) - 1); u[P + "slots"] = used; }
+      }
+      let heal = 0, spent = 0; const hd = Object.assign({}, s.hd || {}); const kit = !!fd.get("kit-" + s.id), tonic = !!fd.get("tonic-" + s.id);
+      for (const k of [...fd.keys()].filter(k => k.startsWith("hd-" + s.id + "-"))) {
+        const d = k.split("-").pop(), n = parseInt(fd.get(k)) || 0; if (!n) continue;
+        if (!kit) { lines.push(`${s.name} can't spend Hit Dice untended (no healer's kit).`); break; }
+        if (p.rot) { lines.push(`${s.name} has Rot Gut and can't spend Hit Dice.`); break; }
+        for (let i = 0; i < n; i++) { const r = roll((tonic ? 2 : 1) + d).total + mod(s.scores.con); heal += Math.max(1, r); }
+        hd[d] = (+hd[d] || 0) + n; spent += n;
+      }
+      if (spent) {
+        u[P + "hd"] = hd; u[P + "hp"] = Math.min(+s.hpMax || 0, (+s.hp || 0) + heal);
+        const k = kits(s.id)[0]; if (k) u["items/" + k.id + "/" + (k.charges != null ? "charges" : "qty")] = (k.charges != null ? k.charges : (k.qty || 1)) - 1;
+        lines.push(`${s.name} spends ${spent} Hit ${spent === 1 ? "Die" : "Dice"} and heals ${heal}.`);
+      }
+    }
+    await store.commit(u, { label: "the short rest", log: lines.length ? { kind: "rest", text: lines.join(" ") } : null });
+    if (lines.length) toast(lines.join(" "));
+  }, "Done", { wide: true });
+}
+
+/* ---------------- At dawn ---------------- */
+function dawnPerson(ctx, p, pid) {
+  if (!(p.link && p.link.type === "pc")) return;
+  const sid = p.link.id, s = ctx.get("sheets/" + sid); if (!s) return;
+  dawnLongRest(ctx, p, pid);
+  // One-day effects end: a short rest is the whole night's sleep.
+  for (const [k, e] of Object.entries(s.effects || {})) if (e && e.until === "dawn") ctx.set("sheets/" + sid + "/effects/" + k, null);
+  // Wet guns dry, rested or not.
+  const wet = Object.entries(s.guns || {}).filter(([, g]) => g && g.wet);
+  if (wet.length) { for (const [k] of wet) ctx.set("sheets/" + sid + "/guns/" + k + "/wet", false); ctx.line(say("dawn.dried", { names: s.name }), { place: pid }); }
+  // Training
+  const pl = store.get("places/" + pid) || {};
+  toArr(s.training).forEach((t, i) => {
+    if (!t.today || t.learned) return;
+    const atSea = pl.kind === "ship" && t.cat !== "vehicle", step = atSea ? ruleNum("training", "at_sea", 0.5) : 1, done = (t.done || 0) + step, P = "sheets/" + sid + "/training/" + i + "/";
+    ctx.set(P + "today", false); ctx.set(P + "done", done);
+    if (done >= t.need) {
+      ctx.set(P + "learned", true);
+      if (t.cat === "skill") { const sk = SKILLS.find(x => lc(x[2]) === lc(t.what) || x[0] === lc(t.what)); if (sk) ctx.set("sheets/" + sid + "/skills/" + sk[0], 1); }
+      else if (t.cat === "language") ctx.set("sheets/" + sid + "/languages", toArr(s.languages).concat([t.what]));
+      else { const k = /armor/.test(t.cat) ? "armor" : t.cat === "weapon" ? "weapons" : "tools"; ctx.set("sheets/" + sid + "/profs/" + k, toArr((s.profs || {})[k]).concat([/armor/.test(t.cat) ? cap(t.cat) : t.what])); }
+      ctx.set("sheets/" + sid + "/inPlay/training", true);
+      ctx.line(say("dawn.trained", { name: s.name, what: t.what }), { place: pid });
+    } else ctx.line(say("dawn.training", { name: s.name, what: t.what, done: fmt(done), need: t.need }), { place: pid });
+  });
+}
+function dawnAfterRest(ctx) {
+  if (ctx.form && ctx.form.quiet) return;
+  const ids = (ctx.placeIds || []);
+  const rows = ids.flatMap(pid => shortRestRows(ctx, pid));
+  if (rows.length) ctx.after.push(() => shortRestDialog(rows.map(r => ({ p: store.get("people/" + r.p.id) ? Object.assign({ id: r.p.id }, store.get("people/" + r.p.id)) : r.p, s: sheetOf(r.s.id) })), ids.map(i => (store.get("places/" + i) || {}).name).join(", ")));
+}
+
+/* ---------------- The party at a glance ---------------- */
+function partyPage(arg, el) {
+  const ss = sheets().map(x => sheetOf(x.id));
+  el.innerHTML = `<div class="card"><h2>The Party</h2><div class="tablewrap"><table class="party"><thead><tr><th></th><th>Character</th><th>HP</th><th>AC</th><th>Passive Perception</th><th>Save DC</th><th>Conditions</th><th>Inspiration</th></tr></thead><tbody>
+    ${ss.map(s => { const c = toArr(s.casting)[0] || (toArr(s.classes).filter(c => !THIRD[lc(c.name)] || THIRD[lc(c.name)].test(c.sub || "")).map(c => ({ ability: DEFAULT_ABIL[lc(c.name)] })).find(c => c.ability)); const p = personOf(s.id); return `<tr><td><input type="checkbox" class="pick" value="${esc(s.id)}"></td><td><a href="#/sheet/${esc(s.id)}">${esc(s.name)}</a></td><td>${s.hp ?? "-"}/${s.hpMax ?? "-"}${+s.temp ? " +" + s.temp : ""}</td><td>${s.ac ?? "-"}</td><td>${passive(s, "perception")}</td><td>${c ? spellDC(s, c.ability) : "-"}</td><td>${esc(toArr(s.conditions).join(", "))}${p && p.ex ? ` exhaustion ${p.ex}` : ""}</td><td>${+s.insp || 0}${isKeeper() ? ` <button class="sm" data-insp="${esc(s.id)}">+1</button>` : ""}</td></tr>`; }).join("")}
+    </tbody></table></div>
+    <div class="row"><input type="number" id="partyN" min="0" placeholder="amount" style="width:90px"><button id="partyDmg">Damage the ticked</button><button id="partyHeal">Heal the ticked</button>${isKeeper() ? `<button id="partyRefresh" class="keeperbtn">Refresh the ticked</button>` : ""}</div></div>`;
+  const picked = () => [...el.querySelectorAll(".pick:checked")].map(c => c.value), n = () => Math.max(0, parseInt($("partyN").value) || 0);
+  const apply = sign => { const a = n(); if (!a) return; const ids = picked(); if (!ids.length) return toast("Tick who's hit."); const u = {};
+    for (const id of ids) { const s = sheetOf(id); let hit = a, t = +s.temp || 0; if (sign < 0) { const ft = Math.min(t, hit); t -= ft; hit -= ft; u["sheets/" + id + "/temp"] = t; u["sheets/" + id + "/hp"] = Math.max(0, (+s.hp || 0) - hit); } else u["sheets/" + id + "/hp"] = Math.min(+s.hpMax || 0, (+s.hp || 0) + a); }
+    store.commit(u, { label: sign < 0 ? "damage to the party" : "healing the party" }); };
+  $("partyDmg").onclick = () => apply(-1); $("partyHeal").onclick = () => apply(1);
+  if ($("partyRefresh")) $("partyRefresh").onclick = () => keeperRefresh(picked());
+  el.querySelectorAll("[data-insp]").forEach(b => b.onclick = () => { const s = sheetOf(b.dataset.insp), mx = ruleNum("inspiration", "max", 5); if ((+s.insp || 0) >= mx) return toast("They hold the most already."); save(s.id, { insp: (+s.insp || 0) + 1 }, "awarding Inspiration", { kind: "insp", text: say("sheet.inspAward", { name: s.name }) }); });
+}
+
+register({
+  id: "sheet",
+  home: [{ label: "Characters", route: "sheets", note: "Sheets, rests, training and the party", order: 5 }],
+  routes: { sheets: listPage, sheet: sheetPage, party: partyPage },
+  dawnPerson: [dawnPerson],
+  dawnAfter: [dawnAfterRest],
+  start: loadArms,
+});

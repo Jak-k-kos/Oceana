@@ -19,7 +19,7 @@ Welcome to the world of Oceana. The waters rose, the sea folk claimed the deep, 
 - [[Silk Faranz|Silk (Austin)]]
 - [[Characters/Rouge Bellball|Rouge Bellball (Zadia)]]
 - [[Scubby Wellfleet|Scubby Wellfleet (Aster)]]
-- [[Characters/Shady Bellball|Shady Bellball (Henry)]]
+- [[Varek Herrera|Varek Herrera(Matti)]]
 - [[Characters/Tryknin Goldenroar|Tryknin Goldenroar (Torin)]]
 - [[Characters/Owned Ships/index|Our Ships]]
 

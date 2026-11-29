@@ -119,7 +119,7 @@ Sea turtle, alas, does not take kindly to the salt barrel.
 | Fruit preserves        | Jar (1/2 ration)     | 8 SH   | Crate (200 jars)    | 1,440 SH    | d20          | Preserved, Rancid |      |
 | Candied peel           | 1 lb (1/2 ration)    | 15 SH  | Crate (300 lb)      | 4,050 SH    | d20          | Preserved, Rancid |      |
 | Cave-aged cheese       | 1 lb (1 ration)      | 30 SH  | Crate (300 lb)      | 8,100 SH    | d8           | Delicate, Rancid  |      |
-| Wax-sealed goat cheese | 1 wedge (1 ration))  | 6 SH   | Crate (300 wedges)  | 1,620 SH    | d12          | Hardy, Rancid     |      |
+| Wax-sealed goat cheese | 1 wedge (1 ration)   | 6 SH   | Crate (300 wedges)  | 1,620 SH    | d12          | Hardy, Rancid     |      |
 | Dried mullet roe       | 1 lb slab (1 ration) | 60 SH  | Crate (300 slabs)   | 16,200 SH   | d20          | Preserved, Fishy  |      |
 | Squid ink              | Pot (0 rations)      | 3 SH   | Crate (600 pots)    | 1,620 SH    | d20          | Preserved, Fishy  |      |
 | Ambergris              | 1 oz (0 rations)     | 500 SH | -                   | -           | Never spoils | -                 |      |

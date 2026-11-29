@@ -576,6 +576,26 @@ function start(cal) {
   selected = fromLink ? { ...fromLink, day: Math.max(1, Math.min(fromLink.day, MONTHS[fromLink.month].length)) } : { ...current };
   view = { year: selected.year, month: selected.month };
   render();
+  liveDate();
+}
+
+// The live date: the Ship's Tools keep "today" in the shared ledger and move it at every dawn.
+// Read it straight from the ledger (no sign-in needed to read); if it can't be had, the vault's
+// own date stands, as before.
+const LIVE_DATE = "https://oceana-ad350-default-rtdb.firebaseio.com/tools/data/meta/date.json";
+function liveDate() {
+  fetch(LIVE_DATE, { cache: "no-cache" })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      if (!d || typeof d.year !== "number" || typeof d.month !== "number" || typeof d.day !== "number" || !MONTHS[d.month]) return;
+      const was = { ...current };
+      current = { year: d.year, month: d.month, day: d.day };
+      if (same(was, current)) return;
+      // if the page was showing the old "today" (no link in the address), follow the new one
+      if (same(selected, was) && !readHash()) { selected = { ...current }; view = { year: current.year, month: current.month }; }
+      render();
+    })
+    .catch(() => {});
 }
 
 // Prefer the live copy of Calendarium's data next to this page, fall back to the snapshot.

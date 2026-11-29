@@ -8,9 +8,11 @@ Below the creaking deck, past the ladder worn smooth by a hundred hurried hands,
 
 This is the quartermaster's ledger for all of it, and for the storehouses ashore besides. It knows every provision, supply and trade good sold in [[Shops, Shells And Survival/The Bazaar/index|The Bazaar]], what each one weighs in the hold, and how each one spoils, and it follows the rules of [[House Rules#Spoilage|Spoilage]] to the letter.
 
-<iframe src="https://jak-k-kos.github.io/Oceana/static/larder.html" width="100%" height="1400" style="border:none;border-radius:10px;" title="The Ship's Larder"></iframe>
+<iframe src="https://jak-k-kos.github.io/Oceana/static/tools/index.html#/larder" width="100%" height="1400" style="border:none;border-radius:10px;" title="The Ship's Larder"></iframe>
 
-If the ledger will not open here, it waits for you on <a href="https://jak-k-kos.github.io/Oceana/static/larder.html" data-router-ignore="true">its own page</a>.
+If the ledger will not open here, it waits for you on <a href="https://jak-k-kos.github.io/Oceana/static/tools/index.html#/larder" data-router-ignore="true">its own page</a>.
+
+The Larder is one drawer of a larger desk now. It lives within [[The Ships Tools|The Ship's Tools]], beside the purses and packs, the character sheets and the turning of the days, and every drawer shares the one ledger. Whatever is written here is known there, and the dawn that breaks over the hold breaks over all of them together.
 
 # The Harbor Register
 
@@ -26,11 +28,11 @@ Only the Keeper may amend a storehouse's deeds or close its doors for good, and 
 
 # How the Ledger Is Kept
 
-**Stowing the hold.** Everything that rides below decks belongs in the ledger: provisions, shot and powder, repair stores and charcoal, timber and ore, cloth and curios, and living beasts with their fodder. Choose a thing, whether it rides loose or as cargo, and how much. Great things that fill a space of their own, like a full tree log or a spare anchor, come aboard one at a time. Fresh meat, fish and milk come aboard with their *Days fresh*, as many as the Bazaar promises; a cut bought already tired may be given fewer, and one bought from an honest butcher's cold room a day more.
+**Stowing the hold.** Everything that rides below decks belongs in the ledger: provisions, shot and powder, repair stores and charcoal, timber and ore, cloth and curios, and living beasts with their fodder. Choose a thing, whether it rides loose or as cargo, and how much. Food is reckoned by the ration, so a wheel of cheese can be cut as finely as the cook pleases and never leaves a crumb unaccounted for. Bought goods may be paid for from any purse or from the Party Chest: the market price stands beside the box, the price you actually paid goes in it, and the change is made for you. Great things that fill a space of their own, like a full tree log or a spare anchor, come aboard one at a time. Fresh meat, fish and milk come aboard with their *Days fresh*, as many as the Bazaar promises; a cut bought already tired may be given fewer, and one bought from an honest butcher's cold room a day more.
 
 **The weight of it all.** Loose odds and ends never weigh upon the ship. At every dawn, the quartermaster gathers whatever loose stores would fill a barrel or crate and packs them up neatly, and only then do they count. Atop the hold, a line tells how much of the ship's Tonnage is spoken for. When she is full, she is full, and the ledger will not let another crate aboard. Only the Keeper may load her past her limit, and even then the ledger asks twice, for a ship too heavy is a ship that is **Sinking**.
 
-**Below decks, by tab.** Beneath the stowing table the hold opens like a sea chest with many trays: the *Hold* itself, the *Cold Hold* and the *Smuggler's Hold* for a ship that keeps them, the *Bunks* where the crew sleep, and the *Weapons* for a ship with shot aboard. Only the trays a place truly has are shown, so a storehouse shows its Hold, its Cold Cellar if it keeps one, and its Bunks. Each device remembers the tray it last opened.
+**Below decks, by tab.** Beneath the stowing table the hold opens like a sea chest with many trays: the *Hold* itself, the *Cold Hold* and the *Smuggler's Hold* for a ship that keeps them, and the guns for a ship with shot aboard. Only the trays a place truly has are shown, so a storehouse shows its Hold and its Cold Cellar if it keeps one. The crew's bunks now hang on each place's own page in the Ship's Tools, where a soul can be moved from ship to storehouse to shore in a single step. Each device remembers the tray it last opened.
 
 **When dawn breaks.** Press *Dawn Breaks* once each morning. Before the sun rises, the ledger lays out every ship and storehouse in the Register, and beside each one it tells the tale of the day just ending: what came aboard, what was taken away, what was slipped into hiding or brought out of it, and how every soul in the bunks has fared. Tick the places that wake to a new day, or choose *This One Only*, *Everything* or *Nothing*, and the ledger will remember your choice for the morrow. Unless you say otherwise, every place that wakes is fed from its own stores before the sun comes up, ship and storehouse alike, so that no crew starves beside a full larder merely because no one was standing in it. Untick the box to see the bunks exactly as they stand, and let hunger have its say.
 
@@ -50,7 +52,7 @@ Then each place rolls its own dice and keeps its own count of days. The ledger c
 
 **Cooking.** *Cook* opens the Recipe Book itself, as it stands upon the site at that very moment. Any recipe published and linked in the [[Shops, Shells And Survival/Recipe Book/index|Recipe Book]] appears in the galley at once, and any that is drafted or unlinked quietly vanishes, with no one needing to tell the ledger. Choose a dish, and the ledger shows which ingredients are aboard and which are wanting, then takes them from the hold, the ones closest to spoiling first. A *Big Pot* makes half again as many servings. *Make Do* cooks with one ingredient missing, and the dish loses its third effect. Tell the ledger the total your dice came to, or simply how the dish turned out, and it remembers: every batch is marked in its Nature as Effect 1, 2 or 3, Short or Bust, and a fine pot never mingles with a burnt one. The finished servings join the stores as Galley Fare, known to every ship and storehouse alike, and the crew may eat them like any other ration. Most dishes keep for two days, unless the recipe says otherwise, and a few hardy brews, grog among them, keep on a Keep Die like any barrel in the hold. Storehouses cook only if they keep a hearth.
 
-**Fire the weapons.** In the heat of battle there is no time for ledgers, so the guns have a tab of their own. Choose the shot and how much, and *Fire!* Salamander and dragon head fuel is counted by the use, three to a load. A harpoon or grappling hook that is fired stays in the water on its line, and a boarding plank that is run out stays laid across, until each is hauled back aboard or cut free and given to the deep. Signal flares are fired from the same panel, and once spent they are gone.
+**Fire the weapons.** In the heat of battle there is no time for ledgers, so the guns have a panel of their own among the ship's actions, beside *Sail* and *Command*. Choose the gunner and the gun, and *Fire!* The shot is taken from the hold whether the tools roll the dice or the table does. Salamander and dragon head fuel is counted by the use, three to a load. A harpoon or grappling hook that is fired stays in the water on its line, and a boarding plank that is run out stays laid across, until each is hauled back aboard or cut free and given to the deep. Signal flares are fired from the same panel, and once spent they are gone.
 
 **The spoiled portion.** Spoiled food is not gone, only ruined. Cast it overboard, or eat it anyway, and the ledger will remind you of the saving throw and the sickness that waits within.
 
@@ -62,7 +64,7 @@ Then each place rolls its own dice and keeps its own count of days. The ledger c
 
 # The Bunks
 
-Every soul aboard has a bunk, and every bunk has its say at the mess table. The *Bunks* tab is the roll of them all, and its count of souls takes the place of the old reckoning of mouths. Holds kept before the bunks were hung find their crew waiting in a single row, *Crew*, as many as the old count said, every one of them on full rations, so that nobody's numbers leap overnight.
+Every soul aboard has a bunk, and every bunk has its say at the mess table. The bunks are kept on each place's own page in [[The Ships Tools|The Ship's Tools]], and the Larder reads them there, so its count of souls is always the count of the living. A player's own bunk is tied to their character sheet, and hired hands may carry crew cards of their own.
 
 *Take Aboard* signs on one soul by name, or a whole crowd by count, and the crowd sleeps in a single row: the hired hands, the passengers, the prisoners in the brig. Each row carries its own **Food** and **Water**, Full, Half or None, and they hold from dawn to dawn until someone changes them. The order of the rows is the order of the meal, and the top of the list eats first, so the captain's daughter may be lifted to the head of the table with the arrows beside her name and the bosun's least favourite hand sent to the foot of it.
 
@@ -108,7 +110,7 @@ Dawn is best greeted by one hand alone. Should a shipmate have greeted the dawn 
 
 # The Keeper of the Register
 
-Some powers belong to the Keeper alone. The Keeper makes themself known through *DM's Access* at the top of the Harbor, speaking a password the ledger itself guards. Only the Keeper may send a ship to the bottom or close a storehouse for good, and even then nothing is lost at once, for scuttled ships and closed storehouses rest in the Keeper's Chest, holds and all, until they are raised again or given up forever. Sailors who reach for the Keeper's tools anyway will find the ship has opinions on the matter.
+Some powers belong to the Keeper alone. The Keeper makes themself known through *DM's Access* at the top of the page, speaking a password the ledger itself guards, and keeps the Keeper's Cabin and its Chest of restore points. Only the Keeper may send a ship to the bottom or close a storehouse for good, and even then nothing is lost at once, for scuttled ships and closed storehouses rest in the Keeper's Chest, holds and all, until they are raised again or given up forever. Sailors who reach for the Keeper's tools anyway will find the ship has opinions on the matter.
 
 Fate, too, has a thumb, and the Keeper may press it upon the scales. When amending a lot, the Keeper alone may decide that it will surely slip at the next dawn, or surely hold fast, once or every dawn until the Keeper changes their mind. No one else sees the thumb, and the log tells the morning just as though the dice had fallen that way.
 

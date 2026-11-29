@@ -1,0 +1,239 @@
+; THE CREW BOOK
+; Stat block templates for hirelings and shipmates. A new crew card starts from one of these,
+; and the Keeper can change any card afterwards. Add a role by copying a block.
+; Built on SRD creatures (named in "base"), adjusted for the sea.
+;   wage          = the Port of Call hireling row the wage is read from (live, so Bazaar price changes flow through)
+;   attack        = Name | attack bonus | damage | note
+;   trait         = Name | what it does
+;   sail_bonus    = bonus to the Sail crew action (Strength, Water Vehicles)
+;   operate_bonus = attack bonus when working a ship weapon
+;   command_bonus = bonus to the Command crew action (Charisma)
+
+[Laborer]
+base = Commoner
+wage = Laborer
+ac = 10
+hp = 4
+hp_dice = 1d8
+speed = 30 ft.
+str = 10
+dex = 10
+con = 10
+int = 10
+wis = 10
+cha = 10
+senses = passive Perception 10
+languages = Common
+attack = Club | +2 | 1d4 bludgeoning
+sail_bonus = 0
+operate_bonus = 2
+command_bonus = 0
+
+[Ordinary sailor]
+base = Commoner
+wage = Ordinary sailor
+ac = 10
+hp = 4
+hp_dice = 1d8
+speed = 30 ft., swim 15 ft.
+str = 11
+dex = 11
+con = 10
+int = 10
+wis = 10
+cha = 10
+skills = Athletics +2
+senses = passive Perception 10
+languages = Common
+attack = Belaying pin | +2 | 1d4 bludgeoning
+trait = Knows the Ropes | Can take the Sail crew action, though without proficiency.
+sail_bonus = 0
+operate_bonus = 2
+command_bonus = 0
+
+[Able sailor]
+base = Bandit
+wage = Able sailor
+ac = 12
+ac_note = leather armor
+hp = 11
+hp_dice = 2d8+2
+speed = 30 ft., swim 30 ft.
+str = 12
+dex = 12
+con = 12
+int = 10
+wis = 10
+cha = 10
+skills = Athletics +3, Perception +2
+senses = passive Perception 12
+languages = Common
+attack = Cutlass | +3 | 1d8+1 slashing
+attack = Dagger | +3 | 1d4+1 piercing | thrown 20/60
+trait = Sea Legs | Proficient with water vehicles. Advantage on saves against being knocked prone on a ship's deck.
+sail_bonus = 3
+operate_bonus = 3
+command_bonus = 0
+
+[Marine]
+base = Guard
+wage = Marine
+ac = 15
+ac_note = chain shirt, shield
+hp = 11
+hp_dice = 2d8+2
+speed = 30 ft.
+str = 13
+dex = 12
+con = 12
+int = 10
+wis = 11
+cha = 10
+skills = Athletics +3, Perception +2
+senses = passive Perception 12
+languages = Common
+attack = Boarding pike | +3 | 1d10+1 piercing | reach, two-handed
+attack = Cutlass | +3 | 1d8+1 slashing
+attack = Arquebus | +3 | 1d10+1 piercing | range 50/150, loading
+trait = Boarder | Advantage on Strength (Athletics) checks to cross between ships or climb a hull.
+sail_bonus = 1
+operate_bonus = 3
+command_bonus = 0
+
+[Gunner]
+base = Bandit
+wage = Specialist
+ac = 12
+ac_note = leather armor
+hp = 11
+hp_dice = 2d8+2
+speed = 30 ft.
+str = 12
+dex = 13
+con = 12
+int = 11
+wis = 11
+cha = 10
+skills = Perception +2
+senses = passive Perception 12
+languages = Common
+attack = Flintlock pistol | +3 | 1d8+1 piercing | range 30/90, loading
+attack = Cutlass | +3 | 1d8+1 slashing
+trait = Gun Crew | Proficient with ship weapons. Reloads a ship weapon in half the usual time.
+sail_bonus = 1
+operate_bonus = 5
+command_bonus = 0
+
+[Carpenter]
+base = Commoner
+wage = Specialist
+ac = 11
+hp = 9
+hp_dice = 2d8
+speed = 30 ft.
+str = 13
+dex = 12
+con = 11
+int = 11
+wis = 10
+cha = 10
+skills = Carpenter's tools +3
+senses = passive Perception 10
+languages = Common
+attack = Hammer | +3 | 1d4+1 bludgeoning
+trait = Ship's Carpenter | Adds +3 to Repair action checks, and a Repair they make spends no repair stores on a roll of 20.
+sail_bonus = 1
+operate_bonus = 2
+command_bonus = 0
+
+[Cook]
+base = Commoner
+wage = Specialist
+ac = 10
+hp = 9
+hp_dice = 2d8
+speed = 30 ft.
+str = 11
+dex = 11
+con = 12
+int = 11
+wis = 12
+cha = 10
+skills = Cook's utensils +3
+senses = passive Perception 11
+languages = Common
+attack = Cleaver | +2 | 1d6 slashing
+trait = Galley Hand | Knows two recipes of the Keeper's choice, and cooks with Steady Hand.
+sail_bonus = 0
+operate_bonus = 2
+command_bonus = 0
+
+[Surgeon]
+base = Acolyte
+wage = Specialist
+ac = 10
+hp = 9
+hp_dice = 2d8
+speed = 30 ft.
+str = 10
+dex = 11
+con = 10
+int = 12
+wis = 14
+cha = 11
+skills = Medicine +4, Herbalism kit +4
+senses = passive Perception 12
+languages = Common
+attack = Bone saw | +2 | 1d4 slashing
+trait = Ship's Surgeon | Uses the ship's healer's kits on others during a short rest, and has advantage on Wisdom (Medicine) checks to stabilize.
+sail_bonus = 0
+operate_bonus = 2
+command_bonus = 0
+
+[Navigator]
+base = Scout
+wage = Navigator
+ac = 13
+ac_note = leather armor
+hp = 16
+hp_dice = 3d8+3
+speed = 30 ft.
+str = 11
+dex = 14
+con = 12
+int = 13
+wis = 13
+cha = 11
+skills = Nature +3, Perception +5, Survival +5, Navigator's tools +5
+senses = passive Perception 15
+languages = Common, one other
+attack = Shortsword | +4 | 1d6+2 piercing
+attack = Flintlock pistol | +4 | 1d8+2 piercing | range 30/90, loading
+trait = Reads the Stars | Always knows which way is north, and never loses the ship's course on a clear night.
+sail_bonus = 2
+operate_bonus = 4
+command_bonus = 0
+
+[Captain]
+base = Veteran, lightened
+wage = Captain
+ac = 14
+ac_note = chain shirt
+hp = 39
+hp_dice = 6d8+12
+speed = 30 ft.
+str = 14
+dex = 14
+con = 14
+int = 12
+wis = 12
+cha = 15
+skills = Athletics +4, Intimidation +4, Persuasion +4, Water vehicles +4
+senses = passive Perception 11
+languages = Common, one other
+attack = Cutlass | +4 | 1d8+2 slashing | two attacks a turn
+attack = Flintlock pistol | +4 | 1d8+2 piercing | range 30/90, loading
+trait = Hard Voice | Advantage on the Command crew action.
+sail_bonus = 4
+operate_bonus = 4
+command_bonus = 4
