@@ -125,6 +125,9 @@ export async function enrich(raw) {
   // an item listed twice on the paper sheet (the same name and count) is probably the same thing
   const seen = new Set();
   for (const it of items) { const k = IX.norm(it.name) + "|" + it.qty; if (seen.has(k) && !it.from) { it.pick = false; it.twice = true; } seen.add(k); }
+  // A character's only suit of armor, and only shield, are on them (a fillable sheet doesn't say what's worn)
+  const armorRow = it => { const c = catalogMatch(it.bazaar || it.name); return c && /^armou?r$/i.test(c.section || "") ? (/shield/i.test(c.name) ? "shield" : "body") : null; };
+  for (const k of ["body", "shield"]) { const rs = items.filter(it => it.pick && armorRow(it) === k); if (rs.length === 1 && !rs[0].worn) { rs[0].worn = true; rs[0].autoWorn = true; } }
 
   const attacks = toArr(raw.attacks).map(a => ({ name: a.name, hit: a.hit, damage: a.damage, note: [a.range, a.note].filter(Boolean).join(" · "), pick: !items.some(i => IX.norm(i.printed) === IX.norm(a.name) || IX.norm(i.name) === IX.norm(a.name)) }));
   if (raw.coins && Object.values(raw.coins).some(v => v)) warn.push("Aurora's money is left behind: purses are set by hand in shells.");

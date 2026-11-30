@@ -151,6 +151,18 @@ async function levelPage(id, el) {
     for (const nf of newFeats) { nf.id = nf.id && !/^ID_/.test(nf.id) ? nf.id : uid("f"); if (!feats.some(x => x.src && x.src === nf.src)) feats.push(nf); }
     const cls = mine.map(c => lc(c.name) === lc(st.clsName) ? Object.assign({}, c, { level, sub: subName || c.sub || "" }) : c);
     if (!have) cls.push({ name: rec ? rec.n : st.clsName, sub: subName, level, die: "d" + die });
+    // Pools that grow with the class level, for features the index couldn't match (an import made while it was locked)
+    const lvOf = n => +((cls.find(c => lc(c.name) === n) || {}).level) || 0, mo = a => Math.floor(((+scores[a] || 10) - 10) / 2);
+    const POOL = [[/^ki( points)?$/i, () => lvOf("monk") >= 2 ? lvOf("monk") : 0], [/^sorcery points|^font of magic/i, () => lvOf("sorcerer") >= 2 ? lvOf("sorcerer") : 0],
+      [/^rage$/i, () => { const l = lvOf("barbarian"); return !l ? 0 : l >= 17 ? 6 : l >= 12 ? 5 : l >= 6 ? 4 : l >= 3 ? 3 : 2; }], [/^bardic inspiration/i, () => lvOf("bard") ? Math.max(1, mo("cha")) : 0],
+      [/^channel divinity/i, () => { const c = lvOf("cleric"); return c >= 18 ? 3 : c >= 6 ? 2 : c >= 2 ? 1 : lvOf("paladin") >= 3 ? 1 : 0; }], [/^lay on hands/i, () => 5 * lvOf("paladin")],
+      [/^superiority dice|^combat superiority/i, () => { const l = lvOf("fighter"); return l >= 15 ? 6 : l >= 7 ? 5 : l >= 3 ? 4 : 0; }], [/^action surge/i, () => lvOf("fighter") >= 17 ? 2 : lvOf("fighter") >= 2 ? 1 : 0]];
+    for (let i = 0; i < feats.length; i++) {
+      const x = feats[i]; if (x.inPlay || (x.src && core[x.src])) continue;
+      const p = POOL.find(([re]) => re.test(String(x.name).trim())); if (!p) continue;
+      const nmax = p[1](); if (!nmax || nmax === +x.max) continue;
+      feats[i] = Object.assign({}, x, { max: nmax, refresh: x.refresh || (/^ki|^superiority|^action surge|^channel/i.test(x.name) ? "short" : "long"), text: String(x.text || "").replace(/\b\d+(\s+(ki|sorcery) points?)/i, nmax + "$1") });
+    }
     u[base + "classes"] = cls; u[base + "features"] = feats; u[base + "scores"] = scores; u[base + "saves"] = saves; u[base + "skills"] = skills;
     u[base + "hpMax"] = (+s.hpMax || 0) + hpGain; u[base + "hp"] = (+s.hp || 0) + hpGain;
     const [He, is] = pron(s), clsWord = lc(rec ? rec.n : st.clsName);

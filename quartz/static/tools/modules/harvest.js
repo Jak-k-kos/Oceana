@@ -60,7 +60,8 @@ function harvestRoll(s) {
   return { total: d + bonus, d, bonus, adv };
 }
 const holdPlaces = () => places().filter(p => p.kind === "ship" || p.kind === "store");
-const amount = (n, unit, name) => unit ? `${fmt(n)} ${unit} of ${lc(name)}` : n === 1 ? lc(name) : `${fmt(n)} ${lc(name)}`;
+const one = u => String(u).replace(/(ch|sh|x|s)es$/i, "$1").replace(/ies$/i, "y").replace(/([^s])s$/i, "$1");
+const amount = (n, unit, name) => unit ? `${fmt(n)} ${n === 1 ? one(unit) : unit} of ${lc(name)}` : n === 1 ? lc(name) : `${fmt(n)} ${lc(name)}`;
 
 export async function harvestDialog(opts = {}) {
   let list;
@@ -75,6 +76,7 @@ export async function harvestDialog(opts = {}) {
     <div class="grid"><label>Who harvests</label><select name="who">${sheets().map(s => `<option value="${esc(s.id)}" ${s.id === opts.who ? "selected" : ""}>${esc(s.name)}</option>`).join("")}<option value="">Someone else</option></select>
       <label>The roll</label><div class="choices"><label class="inline"><input type="radio" name="r" value="auto" checked> Roll it for me</label><label class="inline"><input type="radio" name="r" value="pass"> Passed at the table</label><label class="inline"><input type="radio" name="r" value="fail"> Failed at the table</label><label class="inline"><input type="radio" name="r" value="free"> No check needed</label></div>
       <label>Meat and cargo go to</label><select name="hold">${holds.map(p => `<option value="${esc(p.id)}" ${first && p.id === first.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}${holds.length ? "" : `<option value="">No ship or storehouse yet</option>`}</select>
+      <label class="coldrow" hidden>Fresh meat goes to</label><select name="cold" class="coldrow" hidden><option value="1">The cold hold</option><option value="">The open hold</option></select>
       <label>Trophies and parts go to</label><select name="parts"><option value="hold">The same hold</option>${invs.map(([k, n]) => `<option value="${esc(k)}" ${k === opts.inv ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`,
   async fd => {
     const c = list[+fd.get("c")]; if (!c) return;
@@ -103,7 +105,8 @@ export async function harvestDialog(opts = {}) {
     if ((toHold.length || rations) && !holdId) return toast("The meat and the heavier goods need a ship or a storehouse to go into. Add one in Ships and Bunks first.");
     const meatGoods = rations ? [{ name: c.meat, n: rations, unit: "" }] : [];
     let res = { stowed: [], missing: [] };
-    if (toHold.length || meatGoods.length) res = await stowHarvest(holdId, toHold.map(x => ({ name: x.p.name, n: x.n, unit: x.p.unit })).concat(meatGoods));
+    if (toHold.length || meatGoods.length) res = await stowHarvest(holdId, toHold.map(x => ({ name: x.p.name, n: x.n, unit: x.p.unit })).concat(meatGoods), { cold: !!fd.get("cold") });
+    if (res && res.warm && res.warm.length) toast(`No room left in the cold, so ${res.warm.map(lc).join(", ")} went into the open hold.`);
     const u = {};
     for (const x of toItems) {
       const id = uid("i");
@@ -126,6 +129,9 @@ export async function harvestDialog(opts = {}) {
       <div class="choices">${c.parts.map((p, i) => `<label class="inline"><input type="checkbox" name="p${i}" ${p.usually ? "checked" : ""}> ${esc(p.name)} <span class="mini">(${esc(p.text)}${isNaN(p.price) ? "" : ", " + fmt(p.price) + " SH" + (p.each ? " each" : "")}${p.controversial ? ", Controversial" : ""})</span></label>`).join("")}</div>`;
     if (c.noCheck) { const f = form.querySelector("input[name=r][value=free]"); if (f) f.checked = true; }
   };
+  // Ask about the cold only where there is one (a ship's Cold Hold, a storehouse's cold cellar)
+  const hs = form.querySelector("select[name=hold]"), coldShow = () => { const pl = store.get("places/" + hs.value) || {}; const on = pl.kind === "store" ? !!pl.cellar : !!pl.cold; form.querySelectorAll(".coldrow").forEach(x => x.hidden = !on); if (!on) form.querySelector("select[name=cold]").value = ""; else form.querySelector("select[name=cold]").value = "1"; };
+  hs.onchange = coldShow; coldShow();
   sel.onchange = show; if (opts.creature) { const i = list.findIndex(c => lc(c.name) === lc(opts.creature)); if (i >= 0) sel.value = i; } show();
 }
 

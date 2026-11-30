@@ -16,6 +16,7 @@ import { layAway, exportPlace, restoreFile } from "../core/backup.js";
 import { entries } from "../core/log.js";
 import { fmtDate } from "../core/date.js";
 import { SITE_BASE as TOOLS_SITE_BASE } from "../config.js";
+import { ruleNum } from "../core/text.js";
 import { CATALOG_DATA, SHIP_TYPES as SHIP_TYPES_DATA } from "./larder/catalog.js";
 import { cap, lc, rnd, esc, fmt, clone, when, tonsText, tonsW, deal, say, sellLines, cookEnd, line, LOG, one, vb, pln, nv, keepOn, both, eg } from "./larder/words.js";
 import { places, place as placeRec, personName, drawBunks, PLACE_EXTRAS, peopleAt } from "./people.js";
@@ -201,7 +202,7 @@ $("newShipBtn").onclick = () => {
   ask(`<h2>Christen a New Ship</h2><p class="sub">Name her, tell the Register what she can carry, and break the bottle on her bow.</p>${shipFields({}, true)}
     <div class="grid"><label>Fewest crew to sail</label><input type="number" name="minCrew" min="0" placeholder="from her type"><label>Most crew</label><input type="number" name="maxCrew" min="0" placeholder="from her type"><label>Passengers</label><input type="number" name="passengers" min="0" placeholder="all aboard, crew included"><label>Test ship</label><label class="inline"><input type="checkbox" name="test"> A ship for testing; her papers lie open to all</label></div>`, async fd => {
     const name = String(fd.get("name") || "").trim(); if (!name) { toast("A ship must have a name."); return; }
-    if (!isKeeper()) { snark("papers"); return; }
+    if (!isKeeper() && !fd.get("test")) { toast("Only the Keeper enters a real ship in the Register. Tick \"Test ship\" to christen one for testing."); return; }   // anyone may christen a test ship
     const tsel = SHIP_TYPES[fd.get("type")], st = Object.assign({}, (tsel && TYPE_STATS[tsel.name]) || {});
     const n = k => { const v = parseInt(fd.get(k)); return isNaN(v) ? null : v; };
     if (n("minCrew") != null) st.minCrew = n("minCrew");
@@ -1445,6 +1446,9 @@ function portionDialog(lid,mode){ // mode: eat | use | spoil | sell
       else logLine(say("use",A,N));
     },()=>{if(flavor)toast(flavor);if(mode==="sell"&&purseTo&&got)addCoins(purseTo,COINS.standard(got),"from selling "+lc(it.name));});
   },{eat:it.water?"Drink":(it.rat?"Eat":"Use"),use:"Use",spoil:"Done",sell:"Sell"}[mode]);
+  // Selling: the price box holds what buyers usually pay (rules.txt [selling] goods) for the count, and follows it until typed over
+  if(mode==="sell"){const pops=document.querySelectorAll("form.pop"),f=pops[pops.length-1],got=f&&f.querySelector("[name=got]"),n=f&&f.querySelector("[name=n]");const each=l.form==="cargo"?it.cargoPrice:it.price;
+    if(got&&n&&each!=null){const fill=()=>{if(!got.dataset.touched)got.value=Math.floor(each*(parseFloat(n.value)||0)*ruleNum("selling","goods",0.95));};got.oninput=()=>{got.dataset.touched="1";};n.addEventListener("input",fill);fill();}}
 }
 
 let amendWas={};
@@ -2519,8 +2523,9 @@ $("priceIn").addEventListener("input", () => { $("priceIn").dataset.touched = "1
 
 function sellFields(it, l) {
   const each = l.form === "cargo" ? it.cargoPrice : it.price, sel = COINS.total ? allPurses() : [];
-  const hint = each != null ? ` placeholder="market ${fmt(each)} SH each, half that from most buyers"` : "";
-  return `<label>Coin goes to</label><select name="purse"><option value="">Nowhere (bartered or given)</option>${sel.map(([k, n], i) => `<option value="${esc(k)}" ${k === "party" ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><label>Received (SH)</label><input type="number" name="got" min="0"${hint}>`;
+  const hint = "";   // the box is filled in after it opens
+  const note = each != null ? `<p class="mini" style="grid-column:1/-1">Market ${fmt(each)} SH each; what buyers usually pay is filled in.</p>` : "";
+  return `<label>Coin goes to</label><select name="purse"><option value="">Nowhere (bartered or given)</option>${sel.map(([k, n], i) => `<option value="${esc(k)}" ${k === "party" ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><label>Received (SH)</label><input type="number" name="got" min="0" style="min-width:9em"${hint}>${note}`;
 }
 
 
@@ -2633,8 +2638,8 @@ export const ammoAboard = (pid, id) => id ? standing(pid, () => itemAvail(id)) :
    "lb", "flasks"). A unit that names the item's cargo (a barrel of whale oil) stows it as cargo;
    anything else is counted in singles. Returns what was stowed and what the Bazaar doesn't sell. */
 export const holdItem = (pid, name) => standing(pid, () => { const id = findItems(name)[0]; return id ? Object.assign({}, item(id)) : null; });
-export async function stowHarvest(pid, goods) {
-  const out = { stowed: [], missing: [] };
+export async function stowHarvest(pid, goods, opts = {}) {
+  const out = { stowed: [], missing: [], warm: [] };
   await onHold(pid, () => {
     for (const g of goods) {
       const id = findItems(g.name)[0]; if (!id) { out.missing.push(g.name); continue; }
@@ -2642,6 +2647,8 @@ export async function stowHarvest(pid, goods) {
       const form = it.solo ? "solo" : (u && cw && u === cw) ? "cargo" : "loose";
       const die = it.kind === "food" ? (it.keep === "perish" ? "perish" : (it.keep || "never")) : "never";
       const l = addLot(id, form, g.n, die, true); jot("add", id, lotSingles(l, g.n));
+      // fresh food into the cold, when asked and there's room
+      if (opts.cold && die === "perish" && coldOn()) { const C = coldMaxF(), f0 = projColdF(); l.cold = true; if (C != null && projColdF() > C && projColdF() > f0) { delete l.cold; out.warm.push(it.name); } }
       out.stowed.push({ id, name: it.name, n: g.n, form });
     }
     return out.stowed.length ? undefined : false;

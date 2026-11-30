@@ -53,6 +53,10 @@ brew_limit = 1
 [selling]
 ; shops buy used weapons and armor for this share of the price
 arms_and_armor = 0.5
+; other used gear from the inventories (the price filled in when selling is a guide: type what was paid)
+used_gear = 0.5
+; food, supplies and raw goods sold from the Larder
+goods = 0.95
 
 [rest]
 ; a long rest takes this many dawns at one place in port, fed in full

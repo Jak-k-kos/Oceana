@@ -329,7 +329,8 @@ export async function spellsFor(className, maxLevel = 9, extraIds = []) {
   const extra = new Set(extraIds);
   const every = k === "every list";
   return Object.entries(sp).filter(([id, r]) => (every || r.cls.some(c => norm(c) === k) || extra.has(id)) && r.lv <= maxLevel)
-    .map(([id, r]) => Object.assign({ id }, r)).sort((a, b) => a.lv - b.lv || a.n.localeCompare(b.n));
+    .map(([id, r]) => Object.assign({ id }, r)).sort((a, b) => a.lv - b.lv || a.n.localeCompare(b.n))
+    .filter((r, i, all) => all.findIndex(x => norm(x.n) === norm(r.n)) === i);   // a spell printed in two books shows once
 }
 // Spell as the sheet keeps it
 export function spellForSheet(sp, cls) {

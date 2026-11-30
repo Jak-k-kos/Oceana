@@ -28,7 +28,7 @@ import { fmtDate } from "../core/date.js";
 import { entries, renderLog } from "../core/log.js";
 import { place, places, peopleAt, linkedTo, personName, removePeople, addRow, movePeople, PLACE_EXTRAS } from "./people.js";
 import { itemsAt, fireOne, payDialog, ammoState, takeSpare } from "./inventory.js";
-import { breakDawn } from "./dawn.js";
+import { breakDawn, dawnDialog } from "./dawn.js";
 
 /* ---------------- The numbers ---------------- */
 export const ABIL = ["str", "dex", "con", "int", "wis", "cha"];
@@ -247,7 +247,8 @@ let INSP_SEEN = {};
 function sheetPage(id, el) {
   const s = sheetOf(id);
   if (!s) { el.innerHTML = `<div class="card"><p class="note">That character isn't here.</p></div>`; return; }
-  let tab = "main"; try { tab = localStorage.getItem(TAB_KEY) || "main"; } catch (e) { }
+  // Each sheet opens on its main page; a tab chosen is kept for that sheet only while this window is open
+  let tab = "main"; try { tab = sessionStorage.getItem(TAB_KEY + "-" + id) || "main"; } catch (e) { }
   const p = personOf(id), pl = p ? place(p.place) : null, ex = p ? (p.ex || 0) : (s.ex || 0);
   const exp = expectedHp(s), lowHp = exp != null && (+s.hpMax || 0) < exp;
   // Inspiration awarded while the sheet is open
@@ -256,15 +257,16 @@ function sheetPage(id, el) {
   try { localStorage.setItem(seenKey, String(+s.insp || 0)); } catch (e) { }
   const tabs = [["main", "Sheet"], ["features", "Features"], ["spells", "Spells"], ["effects", "Effects"], ["training", "Training"], ["log", "Log"]];
   el.innerHTML = `<div class="card sheet">
-    <div class="titlerow"><div><h2>${esc(s.name)}</h2><p class="sub">${[s.species, classLine(s), s.background].filter(Boolean).map(esc).join(" &middot; ")}${pl ? ` &middot; at <a href="#/place/${esc(pl.id)}">${esc(pl.name)}</a>` : ` &middot; <span class="warn">not anywhere yet, so no dawns pass for them</span>`} <button class="sm" id="moveMe">${pl ? "Move..." : "Put somewhere..."}</button></p></div>
+    <div class="titlerow"><div><h2>${esc(s.name)}</h2><p class="sub">${[s.species, classLine(s), s.background].filter(Boolean).map(esc).join(" &middot; ")}${pl ? ` &middot; at <a href="#/place/${esc(pl.id)}">${esc(pl.name)}</a>` : ` &middot; <span class="warn">not anywhere yet, so no dawns pass for them</span>`} <button class="sm" id="moveMe">${pl ? "Move..." : "Put somewhere..."}</button>${pl ? ` <button class="sm" id="dawnHere">Dawn here...</button>` : ""}</p></div>
       <div class="row"><a class="sm" href="#/inv/pc:${esc(id)}">Inventory</a><button class="sm" id="edit">Edit</button>${registry.routes["import"] ? `<a class="sm" href="#/import/${esc(id)}">Update from a PDF</a>` : ""}${registry.routes["levelup"] ? `<a class="sm" href="#/levelup/${esc(id)}">Level up</a>` : ""}${s.lrest ? `<button class="sm" id="breakRest">Break the long rest</button>` : `<button class="sm" id="longRest">Begin long rest</button>`}${docHere(p) ? `<button class="sm" id="doctor">See the doctor</button>` : ""}</div></div>
     <div class="row chips">${toArr(s.conditions).map(c => `<span class="chip bad">${esc(c)}</span>`).join("")}${s.conc ? `<span class="chip">Concentrating: ${esc(s.conc)}</span>` : ""}${ex ? `<span class="chip bad">Exhaustion ${ex}</span>` : ""}${s.lrest ? `<span class="chip good">Long rest: day ${+s.lrest.day || 0} of ${ruleNum("rest", "long_rest_days", 3)}${pl && pl.id !== s.lrest.place ? " (left the place: it breaks at the next dawn)" : ""}</span>` : ""}
       <span class="chip ${+s.insp ? "good" : ""}">Inspiration ${+s.insp || 0}</span>${isKeeper() ? `<button class="sm" id="giveInsp">Award</button>` : ""}${+s.insp ? `<button class="sm" id="useInsp">Use one</button>` : ""}</div>
     <div class="tabs">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <div id="sheetBody"></div></div>`;
-  el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { try { localStorage.setItem(TAB_KEY, b.dataset.tab); } catch (e) { } sheetPage(id, el); fitFrame(); });
+  el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { try { sessionStorage.setItem(TAB_KEY + "-" + id, b.dataset.tab); } catch (e) { } sheetPage(id, el); fitFrame(); });
   $("edit").onclick = () => editDialog(id);
   $("moveMe").onclick = () => moveDialog(s);
+  if ($("dawnHere")) $("dawnHere").onclick = () => dawnDialog(pl.id);
   if ($("longRest")) $("longRest").onclick = () => longRest(id);
   if ($("breakRest")) $("breakRest").onclick = () => confirmBox("Break the Long Rest?", `${esc(s.name)} gives up the rest, and the days already spent count for nothing.`, "Break it", () => save(id, { lrest: null }, "breaking the long rest", { kind: "rest", text: say("sheet.restBroken", { name: s.name }), person: p && p.id }));
   if ($("doctor")) $("doctor").onclick = () => doctorVisit(id);
@@ -279,7 +281,10 @@ function sheetPage(id, el) {
    Everything a character can do, grouped as it's used at the table: attacks, spells and features.
    A button only where doing it spends something (a use, a point, a slot, ammunition). */
 const GROUPS = [["action", "Actions"], ["bonus", "Bonus actions"], ["reaction", "Reactions"], ["other", "Other features"]];
-const groupOf = t => { t = String(t || ""); if (/\bbonus action\b/i.test(t)) return "bonus"; if (/\b(use|take|as) (?:your |a |an )?reaction\b|\bas a reaction\b|\byour reaction\b/i.test(t)) return "reaction"; if (/\b(as an|use an|use your|take the|take an|you can use your) action\b|\bmagic action\b|\baction to\b/i.test(t)) return "action"; return "other"; };
+const groupOf = t => { t = String(t || "");
+  // Aurora tags a feature at its end: (Action), (Bonus Action), (Reaction), (Attack)
+  const tag = (t.match(/\((bonus action|reaction|action|attack)\)\s*$/i) || [])[1];
+  if (tag) return /bonus/i.test(tag) ? "bonus" : /reaction/i.test(tag) ? "reaction" : "action"; if (/\bbonus action\b/i.test(t)) return "bonus"; if (/\b(use|take|as) (?:your |a |an )?reaction\b|\bas a reaction\b|\byour reaction\b/i.test(t)) return "reaction"; if (/\b(as an|use an|use your|take the|take an|you can use your) action\b|\bmagic action\b|\baction to\b/i.test(t)) return "action"; return "other"; };
 const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, a: 1, an: 1 };
 // Pools other features draw from, by the words their text uses
 const POOLS = [[/\bki points?\b/i, /^ki\b|ki points/i, "ki"], [/\bsorcery points?\b/i, /sorcery points|font of magic/i, "sorcery points"], [/\bsuperiority di(?:c)?e\b/i, /superiority dice|combat superiority/i, "superiority dice"], [/\bchannel divinity\b/i, /^channel divinity/i, "Channel Divinity"], [/\buse of (?:your )?wild shape\b|\bexpend (?:a|one) use of wild shape\b/i, /^wild shape/i, "Wild Shape"], [/\bbardic inspiration\b/i, /^bardic inspiration/i, "Bardic Inspiration"]];
@@ -299,8 +304,10 @@ const lastsFor = t => { const m = String(t || "").match(/\b(?:for|lasts(?: for)?
 const NATURAL = [[/cat'?s claws|tabaxi/i, "Claws", "1d4", "slashing"], [/leonin|^claws$/i, "Claws", "1d4", "slashing"], [/\bbite\b|hungry jaws|lizardfolk/i, "Bite", "1d6", "piercing"], [/tortle/i, "Claws", "1d4", "slashing"], [/\bhorns?\b|minotaur/i, "Horns", "1d6", "piercing"], [/talons|aarakocra/i, "Talons", "1d4", "slashing"], [/hooves|centaur/i, "Hooves", "1d4", "bludgeoning"], [/\bram\b|satyr/i, "Ram", "1d4", "bludgeoning"]];
 export function naturalAttacks(s) {
   const names = toArr(s.features).map(f => f.name).concat([s.species || ""]), out = [], seen = new Set(), sc = s.scores || {};
-  for (const [re, name, dice, type] of NATURAL) {
+  for (let [re, name, dice, type] of NATURAL) {
     if (seen.has(name) || !names.some(n => re.test(n))) continue; seen.add(name);
+    const ft = toArr(s.features).find(f => re.test(f.name)), d2 = ft && String(ft.name + " " + (ft.text || "")).match(/(\d+d\d+)/);   // the sheet's own die wins (a house rule)
+    if (d2) dice = d2[1];
     const ab = maDie(s) && mod(sc.dex) > mod(sc.str) ? sc.dex : sc.str;   // a monk strikes with Dexterity
     out.push({ name: name + " (natural)", hit: mod(ab) + prof(s), dice, dmg: mod(ab), type });
   }
@@ -763,7 +770,7 @@ function doctorVisit(id) {
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-doctor]"); if (!b) return;
   const pl = place(b.dataset.doctor); if (!pl || !isKeeper()) return;
-  ask(`<h2>A Doctor at ${esc(pl.name)}?</h2><div class="grid"><label>Doctor</label><label class="inline"><input type="checkbox" name="on" ${pl.doctor ? "checked" : ""}> A doctor keeps a practice here</label>
+  ask(`<h2>A Doctor at ${esc(pl.name)}?</h2><div class="grid"><label>Doctor</label><label class="inline"><input type="checkbox" name="on" checked> A doctor keeps a practice here</label>
     <label>Fee</label><input type="number" name="fee" min="0" value="${docFee(pl)}"></div>`, fd => {
     store.commit({ ["places/" + pl.id + "/doctor"]: fd.get("on") ? true : null, ["places/" + pl.id + "/docFee"]: Math.max(0, parseInt(fd.get("fee")) || 0) || null }, { label: "the doctor at " + pl.name });
   }, "Keep it");

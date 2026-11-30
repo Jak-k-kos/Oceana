@@ -100,10 +100,11 @@ const CORE_ROUTES = {
     $("exportAll").onclick = exportAll;
     $("restoreFile").onclick = pickRestoreFile;
     listBackups().then(list => {
+      if (!$("chest")) return;   // the page was left before the chest opened
       $("chest").innerHTML = list.length ? list.slice(0, 60).map(b => `<div class="drow"><div class="dhead">${esc(b.reason)}${b.hand ? ' <span class="testtag">by hand</span>' : ""}</div><div class="row"><span class="tag">${esc(when(b.at))}${b.date ? " &middot; " + esc(fmtDate(b.date)) : ""}</span><button class="sm" data-k="${b.key}">Open this one</button></div></div>`).join("") : `<p class="note">The chest is empty.</p>`;
       $("chest").querySelectorAll("[data-k]").forEach(btn => btn.onclick = () => confirmBox("Open This Restore Point?", "Everything goes back to how it stood then. What stands now is laid away first, so this can be undone the same way.", "Open it", async () => { await restoreBackup(btn.dataset.k); toast("Restored."); }));
       fitFrame();
-    }).catch(() => { $("chest").innerHTML = `<p class="warn">The chest could not be opened.</p>`; });
+    }).catch(() => { if ($("chest")) $("chest").innerHTML = `<p class="warn">The chest could not be opened.</p>`; });
   },
 };
 export function setDateDialog() {

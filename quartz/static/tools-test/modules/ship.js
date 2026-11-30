@@ -240,7 +240,7 @@ function shipPage(pid, el) {
       <div class="stat"><b>+${cb.bonus}</b><span>Crew Bonus: ${cb.able} able crew${cb.max ? ` of ${cb.max} at most` : ""} for ${cb.pcs} PC${cb.pcs === 1 ? "" : "s"}${cb.leftover ? `, ${cb.leftover} on their own` : ""}</span></div>
     </div>
     <div class="row"><button class="sm" id="hullMinus">Damage</button><button class="sm" id="hullPlus">Repair</button>${isKeeper() ? `<button class="sm" id="statBtn">Her stat block</button><button class="sm" id="noteBtn" title="An embed for her own note in the vault, opening straight to this page">Link for her note</button>` : ""}<button class="sm danger" id="newRound">A new round</button></div>
-    <div class="row"><button class="sm" id="mountBtn">Mount a weapon...</button><button class="sm" id="refitBtn">Refit with an upgrade...</button></div>
+    <div class="row"><button class="sm" id="mountBtn">Mount a weapon...</button><button class="sm" id="refitBtn">Refit with an upgrade...</button><button class="sm" id="harvestBtn">Harvest a creature...</button></div>
     ${toArr(st.weapons).length ? `<p class="mini">Weapons: ${esc(toArr(st.weapons).map(w => w.name + (w.side ? " (" + w.side + ")" : "")).join(", "))}</p>` : ""}
     ${upgrades(pid).length ? `<p class="mini">Upgrades: ${esc(upgrades(pid).join(", "))}</p>` : ""}</div>
 
@@ -252,7 +252,7 @@ function shipPage(pid, el) {
     <p><b>Sail DC ${dc}</b>${parts.length ? ` <span class="mini">(${esc(parts.join(", "))})</span>` : ""}. Strength (Water Vehicles). ${st.stations ? `${st.stations} Sail Stations.` : ""}${fx.sail ? ` Improved Sails: +${fx.sail} to every Sail check.` : ""}</p>
     ${r.wind === "dead" && st.props && st.props.sailPowered && !st.props.mixed ? `<p class="warn">A Dead Wind: a Sail Powered ship has a Speed Unit of 0.</p>` : ""}
     <div class="tablewrap"><table class="actions"><thead><tr><th>Who sails</th><th>Bonus</th><th>How</th><th>Result</th></tr></thead><tbody>${acts.map(a => row("sail", a)).join("") || `<tr class="empty"><td colspan="4">No one aboard can sail her.</td></tr>`}</tbody></table></div>
-    <div class="row"><button id="rollSail">Roll for the ticked</button>${fx.figurehead && res.fail > 0 && !r.figure ? `<button id="figure">Inspiring Figurehead: one failure becomes a success</button>` : ""}</div>
+    <div class="row"><button class="sm" data-tickall="sail">Tick everyone</button><button id="rollSail">Roll for the ticked</button>${fx.figurehead && res.fail > 0 && !r.figure ? `<button id="figure">Inspiring Figurehead: one failure becomes a success</button>` : ""}</div>
     <p class="${res.capped ? "warn" : ""}"><b>Movement this round: ${fmt(res.move)} ft</b> <span class="mini">(${res.succ} passed, ${res.fail} failed${res.ind ? `, ${res.ind} ft from the helm` : ""}${res.capped ? `, capped at her maximum of ${st.maxSpeed} ft` : ""})</span></p>
     ${stationsWarn(pid, r)}
     ${r.wind === "heavy" && st.props && st.props.sailPowered && res.fail > 0 ? `<p class="warn">Heavy Wind: each failed Sail check costs her one Hull Die of damage, ignoring her Damage Threshold.${(r.hullDieDone || 0) < res.fail ? ` <button class="sm danger" id="hullDie">Apply 1 Hull Die damage (${res.fail - (r.hullDieDone || 0)} owed)</button>` : " All applied."}</p>` : ""}
@@ -261,7 +261,7 @@ function shipPage(pid, el) {
   <div class="card"><h3>Command and Helm</h3>
     <p>Command: DC ${cdc} Charisma. Each success adds +${per} to her initiative this round, and a PC's adds their Crew Bonus too.</p>
     <div class="tablewrap"><table class="actions"><thead><tr><th>Who commands</th><th>Bonus</th><th>How</th><th>Result</th></tr></thead><tbody>${acts.filter(a => a.key !== "hands").map(a => row("cmd", a)).join("")}</tbody></table></div>
-    <div class="row"><button id="rollCmd">Roll for the ticked</button><label class="inline">At the helm <select id="helm"><option value="">No one${st.props && st.props.helmsman ? " (she can only sail straight)" : ""}</option>${acts.filter(a => a.key !== "hands").map(a => `<option value="${esc(a.key)}" ${r.helm === a.key ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>
+    <div class="row"><button class="sm" data-tickall="cmd">Tick everyone</button><button id="rollCmd">Roll for the ticked</button><label class="inline">At the helm <select id="helm"><option value="">No one${st.props && st.props.helmsman ? " (she can only sail straight)" : ""}</option>${acts.filter(a => a.key !== "hands").map(a => `<option value="${esc(a.key)}" ${r.helm === a.key ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>
   </div>
 
   <div class="card"><h3>Fire</h3>
@@ -285,6 +285,8 @@ function stationsWarn(pid, r) {
 
 function wire(pid, el, acts, st, r, fx, cb, weapons) {
   const R = () => roundOf(pid);
+  // One tap ticks everyone who can take that action this round
+  el.querySelectorAll("[data-tickall]").forEach(b => b.onclick = () => { const kind = b.dataset.tickall, u = {}; el.querySelectorAll(`tr[data-kind="${kind}"]`).forEach(tr => { const k = tr.dataset.k, P = kind + "/" + k.replace(/[.#$\[\]/]/g, "_"); u[P + "/on"] = true; if (k === "hands") u[P + "/n"] = crewAboard(pid).leftover; }); setRound(pid, u); });
   el.querySelectorAll("tr[data-k]").forEach(tr => {
     const k = tr.dataset.k, kind = tr.dataset.kind, P = kind + "/" + k.replace(/[.#$\[\]/]/g, "_");
     const cur = () => (R()[kind] || {})[k] || {};
@@ -331,6 +333,7 @@ function wire(pid, el, acts, st, r, fx, cb, weapons) {
   if ($("noteBtn")) $("noteBtn").onclick = async () => { const t = noteLink(pid); try { await navigator.clipboard.writeText(t); toast("Copied. Paste it into her note in the vault."); } catch (e) { ask(`<h2>For Her Note</h2><p class="sub">Paste this into her note in the vault.</p><textarea rows="6" readonly>${esc(t)}</textarea>`, () => { }, "Done"); } };
   $("mountBtn").onclick = () => mountDialog(pid);
   $("refitBtn").onclick = () => refitDialog(pid);
+  $("harvestBtn").onclick = async () => { const H = await import("./harvest.js"); H.harvestDialog({ place: pid }); };
   // Fire
   if (weapons.length) {
     const fill = () => {
