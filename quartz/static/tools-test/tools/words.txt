@@ -1,0 +1,717 @@
+; THE WORDS OF THE TOOLS
+; Every line the tools write in the log, and every snark line, lives here. Change any line, or add
+; more lines under a heading: the tools pick one at random and never repeat until all are used.
+;
+; HOW A LINE IS WRITTEN
+;   Lines beginning with ; are notes and are skipped.
+;   A heading may name the values its lines are handed: [larder.stow: a, n]
+;   {name}               the value itself
+;   {^name}              the same with a capital first letter ({^a} turns "a barrel" into "A barrel")
+;   {a: is | are}        one form for one thing, the other for many ("1 barrel" is, "3 barrels" are,
+;                        "bread" is, "olives" are, 1 is, 3 are)
+;   {left? text | other} the first text if there is a "left" (not none, not 0), else the other;
+;                        the "| other" part may be left off
+;   {to = Turning? text | other}   the first text if "to" is exactly Turning
+;   {eggs k}  "1 egg", "4 eggs"     {both f w}  "f and w"     {lower L}  first letter small
+;   {keepon to n}  "it keeps on a d8", "they are turning"
+;   Braces can sit inside braces. One space after ":" "?" or "|" (and one before "|") is trimmed.
+
+; ---------------- Snark for players pressing the Keeper's buttons (approved, from the Ship's Larder) ----------------
+[snark.scuttle]
+You lay your hand upon the scuttling axe, and the whole crew turns to stare. Mutiny is a hanging offense, sailor. Only the God Above Gods (your virtuous DM) sends ships to the bottom.
+Bold of you to try to sink a ship you merely sail upon. The sea takes its orders from the Tide-Maker Eternal (your benevolent DM), not from you.
+The hull is quite content without a hole in it, thank you. Petition the Sovereign of All Waters (your gracious DM), if you dare.
+A ship is a sacred thing, sailor, and only the Unsinkable Admiral of the Firmament (your magnificent DM) may decide when she sleeps beneath the waves.
+You raise the axe. The deck creaks a warning. Somewhere far above, the Most Exalted Weaver of Fates (your humble DM) shakes their head in quiet disappointment.
+Scuttling a ship requires a writ signed by the Lord High Keeper of the Register, Warden of Every Keel (your splendid DM). You do not appear to have one.
+The barnacles have unionized, and they will only take orders from the Grand Architect of the Drowned World (your esteemed DM).
+You swing. The axe bounces off the hull with a sad little ‘bonk’. It seems the ship answers only to the Celestial Quartermaster of Destiny (your radiant DM).
+Sink her? On whose authority? Surely not that of the Thrice-Blessed Master of Dice and Doom (your beloved DM), who has not been consulted.
+The sea folk below look up, hopeful. They will be disappointed, for only the Supreme Arbiter of Wind and Wave (your flawless DM) may feed them a ship today.
+This deed is reserved for the Undying Monarch of the Map (your merciful DM). Kindly unhand the axe before it is used on you.
+Even the storms of the Widow's Wrath ask permission before sinking a ship. Ask the Heavenly Steward of Every Shell and Sail (your noble DM).
+The axe bites the hull. Water rushes in. The ship groans, lists, and slips beneath the waves with all hands aboard. Everyone is dead. Roll up new characters. ...Not really. The ship is fine, because only the Omnipotent Overlord of Oceana (your infallible DM) can do that.
+Rocks fall. Your ship dies. Your crew dies. Your parrot dies. ...Just kidding, the parrot lives. So does everyone else, because only the Almighty Hand That Moves the Minis (your unquestionable DM) gets to drop the rocks.
+
+[snark.chest]
+The chest is locked, the lock is enchanted, and the enchantment answers only to the Keeper Above All Keepers (your virtuous DM). It also bites.
+You rattle the lid. Something inside rattles back. Perhaps leave this to the Ancient Guardian of Forgotten Things (your wise DM).
+The Keeper's Chest is for the Keeper. You are not the Keeper. You are, at best, the cabin boy of the Eternal Steward of Stores (your generous DM).
+A small brass plaque on the lid reads: ‘Property of the Most Radiant Hoarder of Holds (your glorious DM). Thieves will be keelhauled.’
+You pry at the latch. The latch pries back. Only the Grand Lockmaster of the Seven Seas (your incorruptible DM) holds the key, and they keep it somewhere you will never find.
+The chest whispers, ‘Not you.’ It is saving itself for the Exalted Custodian of What Was Lost (your gracious DM).
+Inside lie the bones of every ship's hold that ever was. They are not for mortal eyes, only for the Archivist of Every Morning (your all-seeing DM).
+You reach for the chest, and a voice like rolling thunder declares: ‘THAT IS NOT YOURS.’ It was the Sovereign of Second Chances (your patient DM). Probably.
+The chest is warded with a curse of mild inconvenience. Only the High Hierophant of Backups and Do-Overs (your thoughtful DM) is immune.
+This chest has a lock, a chain, a guard parrot and a very strongly worded note from the Lord of Ledgers and Lost Causes (your majestic DM). The parrot is staring at you.
+Rummaging through the past is the privilege of the Timeless Warden of Yesterday's Bread (your benevolent DM). Today's bread is your concern.
+The chest opens a crack, sees who you are, and slams shut. It recognizes only the Most Excellent Master of Rations and Ruin (your stunning DM).
+The lid springs open, a mimic's tongue lashes out, and you are swallowed whole. Your adventure ends here. Please hand in your character sheet. ...Not really. The chest was only pretending, on the orders of the Dread Sovereign of Character Sheets (your kind and loving DM), who alone may open it.
+A trap triggers. Rocks fall. You die. Roll a new character. ...Fine, you live. This time. But the chest remains the sole domain of the Supreme Dispenser of Doom and Second Chances (your forgiving DM).
+
+[snark.papers]
+You reach for the ship's papers. The ink itself recoils. These are signed and sealed by the High Registrar of Every Hull (your illustrious DM), and no one else.
+Forgery is a hanging offense in every port of the coalition. Only the Grand Notary of the Seven Seas (your scrupulous DM) may rewrite a ship's papers.
+The papers are locked in the captain's desk. The captain's desk is locked in the captain's cabin. The key hangs around the neck of the Sovereign Scribe of Sails (your learned DM).
+You try to scribble a few extra tons onto her papers. The quill snaps. The ink spills. The Archmagistrate of Maritime Law (your stern DM) is not amused.
+A ship's papers are a sacred trust between a vessel and the Exalted Harbormaster of Heaven (your gracious DM). You are not party to that trust.
+The papers flutter out of your grasp and into the wind, and drift neatly into the hands of the Lord Chancellor of the Charts (your all-knowing DM).
+‘Amendments to a ship's registry,’ reads the small print, ‘may be made only by the Supreme Clerk of Creation (your meticulous DM), in triplicate.’
+You squint at the papers. They are written in a script only the Ancient Cartographer of Fates (your wise DM) can read.
+The ship's cat sits upon the papers and will not move. It answers only to the Most Puissant Master of Manifests (your noble DM).
+The harbor clerk peers at you over his spectacles. ‘And you are… not the Eternal Keeper of Deeds and Decrees (your magnificent DM). Next!’
+Changing a ship's papers requires a signature, a seal, and the blessing of the Celestial Authority on All Things Afloat (your benevolent DM). You have none of these.
+The papers have been notarized, laminated and blessed. Only the Infallible Bureaucrat of the Deep (your patient DM) may touch them now.
+You alter the papers. Instantly, the harbor guard arrests you for fraud. You are tried, convicted and hanged at dawn. Roll a new character. ...Not really. But only the Dread Justiciar of the Docks (your merciful DM) may change them.
+Rocks fall onto the papers. Then onto you. You die, flattened beneath a pile of paperwork. ...Fine, you live. But the papers stay as they are, in the keeping of the Supreme Archivist of All Paper Things (your orderly DM).
+
+[snark.overload]
+You heave the crate toward the hold. The hold heaves it back. She is full, sailor, and only the Lord of Ballast and Burden (your venerable DM) may ask more of her.
+The ship's timbers groan in a language every sailor understands: ‘No.’ Take it up with the Grand Assessor of Weight and Worth (your discerning DM).
+The waterline creeps up the hull like a cat eyeing your dinner. Only the Supreme Overseer of Buoyancy (your watchful DM) may decide how low she sits.
+The quartermaster blocks the hatch with folded arms. ‘Not one more barrel,’ he says, ‘unless the Most Hallowed Keeper of the Scales (your fair-minded DM) says so.’
+The figurehead turns, very slowly, to glare at you. The ship has spoken, and so has the Exalted Regent of Ropes and Rigging (your wondrous DM).
+You try to squeeze one more crate in sideways. Physics, that old enemy of pirates, refuses. Physics answers only to the Celestial Lawgiver of the Hold (your brilliant DM).
+The bilge rats are packing their tiny bags. Even they know this ship is full. Overloading her is a privilege of the Thrice-Crowned Admiral of Excess (your extravagant DM).
+The hold is fuller than a dwarf at a feast. If she must carry more, it will be at the word of the August Measurer of All Things (your meticulous DM).
+A loose plank pops free and smacks you on the forehead. Consider it a warning from the Ever-Watchful Guardian of the Waterline (your vigilant DM).
+Every sailor knows the rule: what goes in must not sink us. The rule was written by the Ancient Lawmaker of the Keel (your timeless DM).
+The ship lists ever so slightly, as if to sigh. She has carried enough. Only the Grand Ferryman of Burdens (your tireless DM) may add to her load.
+The sea folk below have started a betting pool on when you'll sink. Disappoint them. Only the Sovereign Banker of Bad Odds (your cunning DM) may raise the stakes.
+You stow the crate. The ship sinks like a stone. Everyone drowns. The sea folk throw a party. Roll up new characters. ...Not really. The crate is still on the dock, because only the Unrivaled Lord of the Load Line (your omnipotent DM) can sink a ship with cargo.
+Rocks fall. Into the hold. The ship, now carrying rocks, sinks. You die. ...Fine, no rocks, no sinking, no dying. But no crate either, unless the Eternal Mason of Doom (your rock-solid DM) wills it.
+
+[snark.smuggler]
+You try to wedge one more crate behind the false bulkhead. The bulkhead bulges suspiciously. Only the Grand Master of Hidden Things (your cunning DM) decides how much a secret can hold.
+A secret compartment stuffed to bursting is no secret at all. Ask the Shadow Sovereign of Contraband (your sly DM) if you must.
+The loose plank won't sit flat anymore. Any customs man with eyes would notice. The Most Discreet Warden of Whispers (your subtle DM) is not pleased.
+The smuggler's hold is full, and the smuggler's hold is supposed to be *small*. That's the whole point. Take it up with the Lord of Locked Lips (your tight-lipped DM).
+You hear a faint creak, then a muffled ‘oof.’ It's the stowaway you forgot you hid. Only the Keeper of Concealed Cargo (your secretive DM) may cram anyone else in there.
+The hidden hold is packed tighter than a smuggler's alibi. Room for more is granted only by the Exalted Patron of Plausible Deniability (your innocent-looking DM).
+One more barrel and the false wall becomes a very real hole. The Arch-Fence of the Seven Seas (your well-connected DM) advises against it.
+You stuff, you shove, you sit on the lid. It does not close. Only the Silent Broker of Forbidden Things (your mysterious DM) may make it fit.
+A secret is only a secret until it's too big to hide. That wisdom comes from the Ancient Oracle of Things Unseen (your inscrutable DM).
+The rats who live in the smuggler's hold have filed a complaint. It has been forwarded to the High Magistrate of Hidey-Holes (your fair-handed DM).
+Even contraband needs elbow room. Overstuffing the hidden hold is a privilege reserved for the Thrice-Veiled Baron of Bootleg (your devious DM).
+You hide it so well that even you can't find where you put it. Or rather, you can't, because there's no room. Only the Phantom Quartermaster of the Underdeck (your unseen DM) knows the trick.
+You force the crate in. The false bulkhead splits, the contraband spills across the deck, and a customs cutter happens by at that very moment. You're arrested, tried and hanged. Roll a new character. ...Not really. The crate is still on the dock, because only the Supreme Smuggler of Destinies (your all-powerful DM) can overfill a secret.
+Rocks fall. Into the smuggler's hold. Now it's full of rocks, and also you're dead. ...Fine, no rocks, no death. But no room either, unless the Grand Concealer of Catastrophe (your merciful DM) wills it.
+
+[snark.storeFull]
+You shove the crate against the door. The door shoves back. The storehouse is full, and only the Grand Warden of Walls and Rafters (your venerable DM) may make room within it.
+The shelves bow, the beams creak, and the floorboards file a formal complaint with the High Surveyor of Square Footage (your exacting DM).
+The keeper plants themself in the doorway, arms folded. "Not one sack more," they say, "unless the Most Noble Lord of Lofts and Larders (your gracious DM) says so."
+You try to stack it on top of the other stacks. The stacks have opinions. So does the Exalted Overseer of Every Cellar (your watchful DM).
+You measure twice and cut once, but the storehouse is still exactly as big as it was. Only the Supreme Geometer of Stone and Timber (your learned DM) can bend that kind of arithmetic.
+The roof lifts a single inch, as if to sigh. The walls were raised by the Ancient Architect of Storehouses (your timeless DM), and only they may raise them further.
+You consult the storehouse's floor plan. Every square is labeled "full." The handwriting belongs to the Celestial Clerk of Capacity (your meticulous DM).
+The keeper produces a ledger, licks a thumb, and runs it down the page. "Full," they announce. "Signed and sealed by the Most August Registrar of Rafters (your scrupulous DM). Next!"
+The door will not close. The door must close. Only the Unrivaled Keeper of Keys and Corners (your mighty DM) can make both of these true at once.
+A neighbor leans out a window. "That storehouse is full, friend. Everyone knows. Even the Sovereign Gossip of the Harbor (your all-hearing DM) knows."
+You squeeze it in. The walls burst outward, the roof caves in, and the whole storehouse folds like a wet map. You are found three days later beneath a pile of salted ham. Roll a new character. ...Not really. The crate is still in the street, because only the Grand Demolisher of Warehouses (your merciful DM) can overfill a storehouse.
+Rocks fall. Through the storehouse roof. Now the storehouse is full of rocks, and you, regrettably, are under them. ...Fine, no rocks, no squashing. But no room either, unless the Eternal Mason of Masonry (your rock-solid DM) wills it.
+
+[snark.seize]
+You reach for the seal of the Harbor Customs. It is very heavy and very official, and it belongs to the Lord High Inspector of Holds and Hollows (your vigilant DM).
+You clear your throat and announce, "By order of the harbor!" No one moves. Orders of the harbor come only from the Grand Assessor of Contraband (your keen-eyed DM).
+A customs officer taps you on the shoulder. "Seizing cargo is my job, friend. And my job answers to the Most Exacting Comptroller of Cargo (your unbribable DM)."
+You try to pry open the false bulkhead yourself. It does not budge, for it has been sealed by the Silent Sentinel of Secret Places (your watchful DM).
+Smugglers do not seize their own goods. That privilege belongs to the High Collector of Tariffs and Trouble (your thorough DM).
+You fill out the seizure form in triplicate. The clerk stamps it DENIED, in red, with the personal stamp of the Supreme Registrar of Forbidden Goods (your meticulous DM).
+You knock on the bulkhead to find the hollow spot. Something inside knocks back. Only the Fearless Finder of Hidden Holds (your dauntless DM) opens what knocks back.
+You borrow an inspector's coat and hat. They are three sizes too big, and the real inspector, the Most Lofty Lord of Lading (your discerning DM), wants them back.
+You seize the cargo yourself. Customs seizes you. You are fined, flogged, clapped in irons, and hanged at dawn for impersonating an officer of the harbor. Roll a new character. ...Not really. But the cargo stays where it is, because only the Dread Magistrate of the Customs House (your merciful DM) may lay hands on it.
+Rocks fall. Right onto the false bulkhead. It cracks open, the contraband spills out, and you are crushed beneath a crate of rum. ...Fine, no rocks, no rum, no crushing. The bulkhead stays shut until the Grand Breaker of Seals (your mighty DM) says otherwise.
+
+[snark.recover]
+The seized crates sit in the customs shed under lock, key, and a very bored guard. The key hangs on the belt of the Warden of Confiscated Things (your stern DM).
+You try to sneak the seized cargo back aboard. A lantern swings your way. The Ever-Wakeful Watchman of the Wharf (your all-seeing DM) is not amused.
+You whisper to the inspector that the cargo is yours. The inspector whispers back that all cargo belongs, in the end, to the Exalted Arbiter of What Is Owed (your impartial DM).
+The customs ledger opens itself, glares at you, and slams shut. It answers only to the Ancient Keeper of Manifests and Misdeeds (your eternal DM).
+You file an appeal. It is lost. You file another. It is lost too. All appeals go before the Unhurried High Court of the Harbor (your patient DM), which is closed on days that end in y.
+You offer the guard a bribe. The guard pockets it, thanks you warmly, and keeps the cargo. Only the Shrewd Lord of Bargains and Bribes (your cunning DM) can strike a deal that sticks.
+You climb through the customs shed window. The window was painted shut by the Meticulous Master of Locks and Latches (your thorough DM), and you are now stuck halfway.
+You put on a fake mustache and claim to be the cargo's rightful owner. The mustache falls off. Ownership is decided by the Supreme Judge of Deeds and Disguises (your sharp-eyed DM).
+You break into the customs shed, grab the crates, and run straight into the harbor guard, the customs men, and the inspector's very large dog. You are never seen again. Roll a new character. ...Not really. But the cargo stays impounded, because only the Grand Liberator of Lost Cargo (your merciful DM) can set it free.
+Rocks fall. Onto the customs shed. The seized cargo is now buried, and so are you. ...Fine, no rocks, no burial. But no cargo either, unless the Grand Excavator of Lost Goods (your rock-solid DM) wills it.
+
+[snark.close]
+You rattle the storehouse keys meaningfully. Nothing happens. Only the Grand Steward of Every Shelf and Cellar (your venerable DM) may close these doors.
+The storehouse is bolted, barred and blessed. Shutting it for good is the privilege of the Lord High Landlord of the Isles (your generous DM).
+You try to board up the windows. The hammer slips. The Most Exalted Keeper of Keys (your watchful DM) tuts disapprovingly.
+The lease is ironclad and signed in triplicate by the Archduke of Deeds and Dwellings (your meticulous DM). You are not on it.
+The storehouse cat sits squarely in the doorway and refuses to let you shut it. It answers only to the Supreme Warden of Warehouses (your benevolent DM).
+Closing a storehouse requires a writ, a witness, and the nod of the Eternal Harbormaster of Holdings (your gracious DM). You have none of these.
+The barrels inside glare at you. They have lived here for months. Only the Venerable Custodian of Crates (your patient DM) may evict them.
+You reach for the padlock. The padlock reaches back. It belongs to the Lord of Locks and Larders (your incorruptible DM).
+The dockside gossips are already whispering about you. Shutting the storehouse is a matter for the Sovereign of Stone and Shelter (your discerning DM).
+The rats who live in the rafters have filed a protest. It has been forwarded to the High Magistrate of Hoards (your fair-minded DM).
+You try to sell the building out from under the stores. The buyer laughs and points you to the Thrice-Crowned Baron of Bricks (your magnificent DM).
+A storehouse is a promise to the future. Only the Ancient Guardian of Tomorrow's Bread (your wise DM) may break it.
+You slam the doors shut forever. The roof caves in, the walls crumble, and you are buried beneath a mountain of salt pork. Roll a new character. ...Not really. The storehouse stands, because only the Almighty Architect of Ruin (your all-powerful DM) can close it.
+Rocks fall. Onto the storehouse. And onto you. You die. ...Fine, the storehouse stands and so do you. But it stays open, unless the Grand Demolisher of Destinies (your merciful DM) wills otherwise.
+
+[snark.coldFull]
+You lean on the cold hold's door. Frost-cold copper leans back. The cold hold is full, and only the High Admiral of Ice and Ironwork (your frosty DM) may make room within it.
+The fish already down there turn their glassy eyes on you. They have been asked to share once. They will not be asked again, except by the Lord Commander of the Chill (your unflinching DM).
+You measure the cold hold twice. It is a fifth of the ship both times. Only the Grand Geometer of Hull and Waterline (your exacting DM) can make a fifth into anything more.
+The copper sweats, the tin groans, and the deep sea itself files a complaint with the Most Noble Warden of the Waterline (your gracious DM).
+You try to wedge it between the milk and the beef. The milk curdles at you. The beef says nothing, but you can tell. Take it up with the Exalted Steward of Cold Storage (your watchful DM).
+The cooper knocks on the cold hold door, listens, and shakes his head. "Full to the copper," he says. "Signed and sealed by the Celestial Quartermaster of the Deep (your meticulous DM). Next!"
+The cold keeps food fresh. It does not keep the laws of space suspended. That power belongs only to the Supreme Magistrate of Room and Reason (your learned DM).
+You lift the hatch. A wall of crates, barrels and one deeply unimpressed eel looks back up at you. The eel answers only to the Sovereign Keeper of Cold Things (your mighty DM).
+One more crate and the door won't shut. If the door won't shut, the cold gets out. If the cold gets out, everyone has a very bad week. Ask the Ancient Shipwright of Sweating Metal (your timeless DM).
+The bosun chalks a line across the cold hold door. Beneath it, in letters a foot high: FULL. The handwriting belongs to the Unrivaled Registrar of Refrigeration (your scrupulous DM).
+You cram it in anyway. The hold buckles, the copper splits, and the sea pours in, cold, exactly as promised. You are found frozen solid, clutching a wheel of cheese. Roll a new character. ...Not really. The crate is still on deck, because only the Grand Drowner of Overfilled Holds (your merciful DM) can pack the cold past full.
+Ice falls. On you. From nowhere, for no reason. Now the cold hold is full of you, and you, regrettably, are full of ice. ...Fine, no ice, no freezing. But no room either, unless the Eternal Lord of Winter Below (your bone-chilling DM) wills it.
+
+[snark.deeds]
+You reach for the storehouse deeds. The ink smudges itself in protest. These belong to the High Recorder of Holdings (your illustrious DM), and no one else.
+Altering a deed is forgery, and forgery is a hanging offense in every port of the coalition. Only the Grand Notary of Lands and Larders (your scrupulous DM) may amend them.
+The deeds are locked in an iron box, the box is locked in a vault, and the key hangs around the neck of the Sovereign Clerk of Cellars (your learned DM).
+You try to scribble a bigger cellar onto the deed. The quill snaps. The Archmagistrate of Property (your stern DM) is not amused.
+A storehouse's deeds are a sacred trust between its stones and the Exalted Landlord of Heaven (your gracious DM). You are not party to that trust.
+The deeds blow out of your hands and drift, quite precisely, into the waiting palm of the Lord Chancellor of Leases (your all-knowing DM).
+‘Changes to a holding,’ reads the small print, ‘may be made only by the Supreme Surveyor of All Things Stored (your meticulous DM), in triplicate.’
+You squint at the deeds. They're written in a hand only the Ancient Scribe of Sheds and Silos (your wise DM) can read.
+The storehouse cat is asleep on the deeds and will not be moved. It answers only to the Most Puissant Master of Inventories (your noble DM).
+The harbor clerk peers at you over his spectacles. ‘And you are… not the Eternal Keeper of Titles and Tenancies (your magnificent DM). Next!’
+Changing a deed requires a seal, a signature, and the blessing of the Celestial Authority on All Things Kept (your benevolent DM). You have none of these.
+The deeds have been witnessed, sealed and blessed by three priests. Only the Infallible Bureaucrat of the Bazaar (your patient DM) may touch them now.
+You forge the deeds. The harbor guard arrests you on the spot, and you are tried, convicted and hanged by noon. Roll a new character. ...Not really. But only the Dread Justiciar of the Docks (your merciful DM) may change them.
+Rocks fall onto the deeds, then onto you. You die, buried under a pile of paperwork and masonry. ...Fine, you live. But the deeds stay as they are, in the keeping of the Supreme Archivist of Ashore (your orderly DM).
+
+; for Keeper-only buttons that have no snark of their own (approved)
+[snark.general]
+Those levers belong to the Keeper of the Ledger (your sagacious DM), sailor. Hands where the gulls can see them.
+The ledger creaks a warning. Only the Most Exalted Keeper of Accounts (your thrifty DM) may turn that page.
+A fine thought, sailor, and one the Keeper (your all-seeing DM) has already thought for you.
+
+; ---------------- People and bunks (approved) ----------------
+[people.join]
+{name} signs on at {place}, and a hammock is slung for them.
+{name} comes aboard {place} with a sea bag and a nod.
+[people.joinCrowd]
+{count} {name} come aboard {place}, sea bags and all.
+{name}, {count} of them, sign on at {place}.
+[people.move]
+{name} moves from {from} to {to}.
+{name} shoulders a sea bag and goes from {from} to {to}.
+[people.leave]
+{name} leaves {place}, bag over one shoulder.
+{name} takes their leave of {place}.
+[people.retire]
+{name} retires from the sea, and their sheet is laid away.
+[people.died]
+{name} has died. The crew speaks the name once more, and answers as one: Morvaine remembers.
+The sea has taken {name}, and Morvaine has gathered them in. Their bunk is left empty, and their name is written in the book.
+[people.ashore]
+A place ashore is marked: {place}.
+
+; ---------------- Crew (approved) ----------------
+[crew.hire]
+{name} is taken on as {role} at {wage} a day.
+[crew.card]
+A new hand's papers are drawn up: {name}, {role}.
+[crew.outOfAction]
+{name} is out of action.
+[crew.backInAction]
+{name} is back on their feet and at their station.
+
+; ---------------- Dawn (approved) ----------------
+[dawn.calendar]
+A new day dawns: {date}.
+Flaris hangs the great hearth of the heavens over the sea once more, and it is {date}.
+[dawn.noCalendar]
+Dawn breaks over {places}, and the calendar keeps its page.
+[dawn.rested]
+{names} slept the night through.
+[dawn.unrested]
+{names} kept the watch and got no proper rest.
+[dawn.dried]
+{names} spent the dawn drying powder and oiling locks; their guns will fire again.
+[dawn.wage]
+{amount} paid in wages from the Party Chest.
+[dawn.owed]
+The purse came up short: {amount} owed in wages.
+[dawn.flowIn]
+{flow} brings in {amount} at {place}.
+[dawn.flowOut]
+{flow} costs {amount} at {place}.
+[dawn.interest]
+{debt} grows by {amount} in interest.
+[dawn.training]
+{name} puts in another day of training in {what} ({done} of {need} days).
+[dawn.trained]
+{name} has learned {what}!
+
+
+; ---------------- The Keeper's Chest (approved) ----------------
+[restore.opened]
+The Keeper opens a restore point ("{reason}"), and the ledger turns back to that hour. What was written after it is undone.
+
+; ---------------- Level up (approved) ----------------
+[levelup.done]
+{name}'s power has grown. {He} {is} now a level {level} {class}.
+
+; ---------------- Places and people (approved) ----------------
+[people.register: place]
+{place} is entered in the register.
+[people.sixLevels: names, count]
+{names} {count: has | have} reached six levels of exhaustion.
+[dawn.tableFailed: who]
+Saves failed at the table: {who}.
+[date.set: date]
+The date is set to {date}.
+[undo.done: what]
+Undone: {what}
+
+; ---------------- Purses, packs and piles (approved) ----------------
+[inv.paid: purse, amount, what, change, gave]
+{purse} paid {amount} for {what}{change?  (handed over {gave}, {change} back in change)}.
+[inv.paidCovered: amount, what, own, purse, rest]
+{amount} paid for {what}: {own} from {purse} and {rest} from the Party Chest.
+[inv.coinsIn: coins, total, why, purse]
+{coins} ({total}) {why}, into {purse}.
+[inv.toChest: amount]
+{amount} went into the Party Chest.
+[inv.split: amount, shares, left]
+{amount} split: {shares}{left?, {left} to the Party Chest}.
+[inv.coinGiven: from, amount, to]
+{from} gave {amount} to {to}.
+[inv.added: item, who]
+{item} added to {who}.
+[inv.used: who, item]
+{who} uses {item}.
+[inv.dropped: who, items]
+{who} dropped {items}.
+[inv.given: who, items, to]
+{who} gave {items} to {to}.
+[inv.sold: items, amount, purse]
+Sold {items} for {amount}, into {purse}.
+[inv.taken: who, items, from]
+{who} took {items} from {from}.
+[inv.pileMade: pile]
+A loot pile is laid out: {pile}.
+[inv.pileOpen: pile]
+{pile} is there for the taking.
+[inv.identified: shown, real]
+"{shown}" turns out to be {real}.
+[inv.ammo: who, n, what, spare]
+{who} took on {n} {what}{spare?, {spare} of them spare}.
+[inv.debt: who, whom, amount, note]
+{who} owes {whom} {amount}{note?  ({note})}.
+
+; ---------------- Character sheets (approved) ----------------
+[sheet.down: name]
+{name} drops to 0 hit points.
+[sheet.deathFailed: name]
+{name} has failed three death saves.
+[sheet.maxFixed: name, max]
+{name}'s hit point maximum is set to {max}, the full hit die at every level.
+[sheet.inspAward: name]
+{name} is awarded Inspiration.
+[sheet.inspSpend: name]
+{name} spends Inspiration.
+[sheet.longRest: names, count, place]
+{names} {count: finishes | finish} a long rest at {place}.
+[sheet.training: name, what]
+{name} begins training in {what}.
+
+; ---------------- Ships (approved) ----------------
+[ship.papers: ship]
+{ship}'s stat block is written into her papers.
+[ship.hurt: ship, n, hull]
+{ship} takes {n} damage; {hull} Hull Points.
+[ship.mended: ship, n, hull]
+{ship} is mended by {n}; {hull} Hull Points.
+[ship.heavyWind: ship, damage, hull]
+A failed Sail in the Heavy Wind tears at {ship}: {damage} damage (one Hull Die), leaving {hull} Hull Points.
+
+; ======================================================================================
+; THE LARDER
+; Every line here was approved at the table and carried over word for word from the old
+; Ship's Larder. The names after the colon in a [heading] are the values the ledger hands
+; that line; use them in {braces}. Add a line to any heading and it joins the deck.
+; ======================================================================================
+[larder.dawn]
+Dawn spills thin gold across the deck, and below, in the dark of the hold, the quartermaster lifts the lantern to count what the night has taken.
+The gulls cry the morning awake. Barrel by barrel, the hold is reckoned.
+A grey and salt-heavy morning creeps over the rail; the dice rattle in the quartermaster's cupped hands.
+Sunrise blooms rose-pink upon the swells, and the old ritual of the larder begins anew.
+Mist clings to the rigging like a sleeping ghost, and somewhere below, the bread is quietly deciding its fate.
+The bell rings the morning watch. Down the ladder goes the lantern, into the sweet and sour smell of stores.
+[larder.stow: a, n]
+Stowed {a} of {n} below.
+Down the hatch went {a} of {n}, lashed tight against the roll of the sea.
+{^a} of {n} came aboard and found a snug corner of the hold.
+The hold welcomes {a} of {n}, and the quartermaster makes a neat little mark in the ledger.
+[larder.eat: a, n, r]
+{^a} of {n} eaten ({r}).
+The galley fed the crew {a} of {n} ({r}), and not a crumb was wasted.
+{^a} of {n} ({r}) vanished into hungry bellies.
+Mess was called, and {a} of {n} ({r}) answered.
+[larder.drink: a, n, r]
+{^a} of {n} drunk ({r}).
+The crew drank deep: {a} of {n} ({r}).
+{^a} of {n} ({r}) wet the throats of thirsty sailors.
+The cask gave up {a} of {n} ({r}) to the dry and the weary.
+[larder.open: a, n]
+Pried open {a} of {n}.
+Off came the lid of {a} of {n}, with a groan of old nails.
+The bosun's crowbar did its work: {a} of {n} {a: lies | lie} open.
+{^a} of {n} {a: is | are} broached, and {a: its | their} contents spill into the loose stores.
+[larder.repack: n, a]
+Loose {n} packed neatly into {a}.
+The quartermaster, who cannot abide a mess, packed loose {n} into {a}.
+Odds and ends of {n} gathered up and sealed into {a}.
+Tidy hold, tidy mind: loose {n} now {n: fills | fill} {a}.
+[larder.quiet: n]
+{n} lot{n:  | s} held fast against the night, sound and sweet.
+The night passed gently below. {n} lot{n:  | s} awoke as fresh as {n: it | they} slept.
+Not a whisker of mold, not a whiff of rot. {n} lot{n:  | s} kept {n: its | their} Keep.
+The hold slept soundly, and so did {n: its one lot | {n} of its lots}.
+[larder.slip: L, n, d, to]
+{L}: the {d} came up 1, and its Keep slips to {to}.
+A damp chill crept into the {n}. The {d} showed 1, and now {keepon to n}.
+The {d} rolls a sorry 1. The {n} {n: is | are} not what {n: it was | they were}, and {to = Turning? {n: begins | begin} to turn | {n: slips | slip} to a {to}}.
+Time gnaws at the {n}. A 1 on the {d} {to = Turning? sets {n: it | them} turning | drops {n: it | them} to a {to}}.
+[larder.miss: d, v, n, how]
+Loss Die {d} shows {v}; the {how} {n} {n: shrugs | shrug} it off.
+The {n} trembled, but the Loss Die {d} showed only {v}. All are spared.
+Loss Die {d}: {v}. The {n} {n: lives | live} to see another dawn.
+Fortune smiles on the {n}. A {v} on the Loss Die {d}, and nothing lost.
+[larder.hit: d, v, r4, p, a, n]
+Loss Die {d} shows {v}: rolled {r4} on the d4, {p}% of what remained. {^a} {a: spoils | spoil}.
+Bad luck below. The Loss Die {d} shows {v}, the d4 shows {r4}, and {p}% of the {n} go soft: {a} spoiled.
+The Loss Die {d} lands on {v}. A {r4} on the d4 claims {p}%: {a} lost to rot.
+Mold finds the {n}. Loss Die {d} {v}, d4 {r4}, {p}% gone: {a} spoiled.
+[larder.preserved: L, n]
+Being preserved, {lower L} loses nothing in the stepping down.
+Salt and smoke stand guard. The {n} {n: slips | slip} a die, but not a morsel is lost.
+The {n} {n: is | are} preserved and proud. {n: It steps | They step} down, yet {n: loses | lose} nothing.
+Brine keeps its promises. Nothing of the {n} spoils as {n: it slips | they slip}.
+[larder.turning: N, n, r4, p, a]
+{N} {n: is | are} turning: rolled {r4} on the d4, {p}% of what remained. {^a} {a: spoils | spoil}.
+The {n} {n: is on its | are on their} last legs. A {r4} on the d4 takes {p}%: {a} spoiled.
+Rot spreads through the {n}. d4 {r4}, {p}% lost: {a} gone bad.
+The {n} {n: turns | turn} further still. The d4 shows {r4}, and {a} ({p}%) {a: spoils | spoil}.
+[larder.perish: n, a]
+The {n} gave up {n: its | their} freshness in the night. {^a} spoiled.
+By morning the {n} had turned, and a smell hangs about the hold. {^a} spoiled.
+No salt, no smoke, no mercy. The {n} spoiled overnight. {^a} lost.
+The gulls knew before the cook did. The {n} {n: has | have} spoiled, {a} of {n: it | them}.
+[larder.toss: a, n]
+{^a} of spoiled {n} given to the sea and the grateful fish.
+Over the rail went {a} of spoiled {n}, and the gulls cheered.
+{^a} of spoiled {n} cast overboard. The sea is not a picky eater.
+The crew held their noses and heaved {a} of spoiled {n} into the waves.
+[larder.eatSpoiled: a, n, r, s]
+{^a} of spoiled {n} eaten by brave or desperate souls ({r}). Each must save: {s}.
+Hunger wins over sense. {^a} of spoiled {n} eaten ({r}). Save: {s}.
+Someone ate {a} of spoiled {n} ({r}). Brave, or foolish. Save: {s}.
+Waste not, want not, they said, and down went {a} of spoiled {n} ({r}). Save: {s}.
+[larder.butcher: a, m, n]
+{^a} butchered, giving {m} of fresh {n}.
+The cook sharpened the cleaver. {^a} met {a: its | their} end, yielding {m} of fresh {n}.
+A solemn moment by the galley: {a} {a: becomes | become} {m} of fresh {n}.
+{^a} went to the block. {^m} of fresh {n} now {m: hangs | hang} in the hold.
+[larder.eggs: k]
+The hens laid {eggs k} in the night.
+Clucking and fussing, the hens produced {eggs k}.
+{^{eggs k}} found warm in the straw this morning.
+The hens did their duty: {eggs k}, still warm from the straw.
+[larder.dozen: d, left]
+{^d} packed for the galley; {left? {eggs left} {left: waits | wait} for more company | not an egg left over}.
+[larder.fire: a]
+Fired {a}!
+The guns roared, and {a} flew.
+Smoke and thunder! {^a} fired.
+{^a} sent screaming across the waves.
+[larder.haul: a]
+{^a} hauled back aboard and stowed.
+Hand over hand, the crew reeled in {a}.
+{^a} dragged dripping from the sea and stowed once more.
+[larder.cut: a]
+{^a} cut free and lost to the deep.
+The line was cut. {^a} {a: sinks | sink} out of sight.
+Snip, splash, gone. {^a} {a: belongs | belong} to the sea now.
+[larder.burn: a, n]
+The furnaces were fed: {a} of {n? {n} | kelp charcoal} burned.
+Black smoke rose from the stacks as {a} of {n? {n} | kelp charcoal} went into the fire.
+The stokers shoveled {a} of {n? {n} | kelp charcoal} into the hungry furnace.
+Steam up! {^a} of {n? {n} | kelp charcoal} burned to keep her moving.
+[larder.soaked: a, n]
+Seawater soaks {a} of {n? {n} | kelp charcoal}. It won't burn until dried.
+The flood finds the charcoal. {^a} {a: is | are} wet through.
+{^a} of {n? {n} | kelp charcoal} {a: sits | sit} soggy and useless in the bilge water.
+[larder.layout: a]
+{^a} of wet charcoal laid out on deck to dry.
+The crew spread {a} of wet charcoal across the deck under the sun.
+{^a} of wet charcoal set out to dry, filling the deck with a smoky, salty smell.
+[larder.dried: a]
+{^a} of charcoal dried in the sun and {a: is | are} ready to burn.
+The sun did its work. {^a} of charcoal {a: is | are} dry once more.
+{^a} of charcoal, dry and crisp, gathered back into the hold.
+[larder.struck]
+Water roars through a wound in the hull, and the hold is struck!
+The sea forces its way inside, and the stores are drenched!
+A crash, a lurch, a flood. The hold is struck!
+Salt water pours into the hold, ruining all it touches!
+[larder.amend: n]
+The ledger for {n} is amended by hand.
+The quartermaster corrects the count of {n} with a careful stroke of the quill.
+An honest correction: {n} recounted and amended.
+A smudge in the ledger is set right. {^n} amended.
+[larder.stash: a, n]
+{^a} of {n} slipped behind the false bulkhead.
+{^a} of {n} {a: vanishes | vanish} into the smuggler's hold, as if {a: it | they} {a: was | were} never aboard at all.
+Quietly, quietly: {a} of {n} stashed where no customs man will look.
+The loose plank lifts, {a} of {n} {a: goes | go} down, and the plank settles back as innocent as ever.
+[larder.unstash: a, n]
+{^a} of {n} brought out from the smuggler's hold.
+The false bulkhead swings open, and out {a: comes | come} {a} of {n}.
+{^a} of {n} {a: returns | return} from hiding, none the worse for it.
+With a glance over the shoulder, {a} of {n} {a: is | are} fetched up from {a: its | their} secret place.
+[larder.feed: f, w, full]
+The crew was fed: {both f w} shared out at the mess table.
+Bowls filled, cups poured: {both f w} to keep the crew on their feet.
+{f? {w? The cook ladled out {f} and the cask gave up {w}. | The galley gave up {both f w}.} | The galley gave up {both f w}.} {full? No one went to their hammock hungry. | It was not quite enough to go round.}
+Mess was piped, and {both f w} went round the table.
+[larder.bunkAdd: w, n, p]
+{^w} signed on aboard the {p}, and {n: a hammock was | hammocks were} strung for them.
+{n: A new face | New faces} at the mess table: {w} joined the {p}.
+{^w} came up the gangplank with {n: a sea bag | sea bags} and an appetite, and the {p} made room.
+[larder.bunkLeave: w, n, p, st]
+{^w} took their leave of the {p}, and {n: their hammock was | their hammocks were} rolled and stowed.
+{st? {^w} took their leave of the {p}, and {n: their hammock was | their hammocks were} rolled and stowed. | {^w} went ashore from the {p} and did not come back aboard.}
+The {p} is short {w} now, gone down the gangplank with a wave.
+[larder.bunkMove: w, n, p, q]
+{^w} packed up their things and left the {p} for the {q}.
+{^w} traded the {p} for the {q}, {n: sea bag over one shoulder | sea bags over their shoulders}.
+[larder.bunkSplit: w, p]
+{^w} took a bunk of their own aboard the {p}.
+[larder.bunkCombine: a, b, p]
+{^a} and {b} now share a mess aboard the {p}, and are reckoned together.
+[larder.shortFeed: w, p]
+Half rations went round the {p}: {w} tightened their belts and said nothing.
+The cook's ladle came up half empty for {w}, by the quartermaster's order.
+Thin bowls and short cups for {w}. The stores must stretch.
+[larder.ateSpoiled: w, p, i, dr]
+With nothing better left, {w} {dr? drank | ate} what had gone bad aboard the {p}.
+{^w} held their noses and {dr? drank | ate} the spoiled {i}.
+[larder.disCaught: w, d, p, i]
+{^w} took ill with {d} aboard the {p}.
+The spoiled {i} had its revenge: {w} came down with {d}.
+[larder.disRecover: w, d, n]
+{^w} shook off the {d}, pale but mending.
+The {d} has run its course, and {w} {n: is | are} on the mend.
+[larder.disWorsen: w, d]
+The {d} tightened its grip on {w} in the night.
+{^w} woke weaker, the {d} still in them.
+[larder.without: h, t]
+{^{h? {h} went to their hammocks hungry}{h? {t?  and }}{t? {t} {h? | went to their hammocks }parched}}. Each gains a level of exhaustion.
+There was not enough to go round: {h? {h} without food}{h? {t?, }}{t? {t} without water}, and a level of exhaustion for each.
+Empty bellies and dry throats: {h? {h} hungry}{h? {t?, }}{t? {t} thirsty}. The sea is a hard master.
+The rations ran short. {^{h? {h} went without food}{h? {t?  and }}{t? {t} {h? | went }without water}}, and they feel it in their bones.
+[larder.rain: s, a]
+The canvases filled with {s} rain: {a} of fresh water caught.
+{^s} rain drummed on the stretched canvas, and {a} ran into the waiting barrels.
+The sky opened, and the crew caught {a} of sweet rainwater.
+Every sailor turned their face up to the {s} rain, and the canvases gathered {a}.
+[larder.transferOut: a, n, to]
+{^a} of {n} sent across to {to}.
+Lines were rigged between the ships, and {a} of {n} swung across to {to}.
+{^a} of {n} rowed over to {to}, with a promise to send the boat back.
+The crew passed {a} of {n} hand to hand across to {to}.
+[larder.transferIn: a, n, from]
+{^a} of {n} arrived from {from}.
+{^a} of {n} swung aboard from {from} and {a: was | were} stowed below.
+A boat came alongside from {from}, heavy with {a} of {n}.
+{from} sent over {a} of {n}, and the quartermaster made a note of it.
+[larder.cook: a, n]
+The galley fire roared, and {a} of {n} came off the stove.
+The cook rolled up their sleeves and turned out {a} of {n}.
+A fine smell drifted up from the galley: {a} of {n}.
+Pots clattered, and {a} of {n} {a: was | were} ready for the crew.
+[larder.use: a, n]
+{^a} of {n} put to use.
+The crew put {a} of {n} to good use.
+{^a} of {n} {a: was | were} hauled up from the hold and spent.
+Hammers rang and ropes ran: {a} of {n} used.
+[larder.oil: a, n]
+{^a} of {n? {n} | kelp charcoal} wrapped snug in oilskin.
+The crew bundled {a} of {n? {n} | kelp charcoal} in oilskin, safe from any flood.
+{^a} of {n? {n} | kelp charcoal} sealed tight in oilskin against the sea.
+[larder.seize: x]
+The inspectors found the smuggler's hold, and seized {x}.
+A sharp-eyed inspector tapped the false bulkhead, and it rang hollow. {^x} {x: was | were} seized.
+The secret is out. {^x} {x: was | were} carried off by stern officials.
+Customs came aboard, and left with {x}.
+[larder.recover]
+The seized cargo was won back and returned to the smuggler's hold.
+By guile or by gall, the crew recovered their seized cargo and tucked it back into hiding.
+Like a cat returning to its favorite cushion, the seized cargo slipped back into the smuggler's hold.
+The seized cargo found its way home to the smuggler's hold, and no one asked how.
+[larder.tossGood: a, n]
+{^a} of {n} heaved over the rail.
+Over the side went {a} of {n}, and the fish thanked no one.
+{^a} of {n} given to the sea, for reasons best known to the crew.
+With a splash and a shrug, {a} of {n} went to the deep.
+[larder.unload: a, n]
+{^a} of {n} unloaded onto the dock.
+The crew rolled {a} of {n} down the gangplank and onto the quay.
+{^a} of {n} set ashore and left in someone else's keeping.
+Off came {a} of {n}, stacked neatly on the dock.
+[larder.pickle: a, n, v]
+{^a} of {n} packed into jars with {v} of vinegar, to keep through the long voyage.
+The cook brined {a} of {n} in {v} of vinegar and sealed the jars tight.
+Sharp and sour: {a} of {n} put up in vinegar for the lean days ahead.
+{^a} of {n} went into the brine. They will come out sour, but they will come out.
+[larder.dryOut: a, n]
+{^a} of {n} sliced and laid out on deck to dry in the sun and wind.
+The crew strung {a} of {n} along the rigging to dry.
+{^a} of {n} spread on the hatch covers, where the sun can get at {a: it | them}.
+[larder.dryDone: a, n]
+{^a} of {n} dried in the sun and wind, and {a: was | were} gathered back into the hold.
+The sun did its slow work: {a} of {n}, shriveled and sweet, now {a: keeps | keep} for a long while.
+{^a} of {n} came in off the deck, dry as old sailcloth and twice as tough.
+[larder.flare: a]
+{^a} burst high overhead, bright as a fourth moon.
+The hand cannon coughed, and {a} climbed into the sky in a trail of sparks.
+{^a} lit up the night for miles in every direction.
+[larder.plankOut: a]
+{^a} swung out and crashed down across the gap.
+The crew ran out {a}, and the way across was open.
+{^a} laid across to the other deck with a bang and a shout.
+[larder.plankBack: a]
+{^a} drawn back aboard and lashed down.
+The fighting done, the crew hauled {a} home again.
+{^a} dragged back across the rail and stowed.
+[larder.plankCut: a]
+{^a} kicked loose and lost to the waves.
+The lashings were cut, and {a} tumbled into the sea.
+{^a} left behind, bobbing in the wake.
+[larder.coldIn: a, n, p]
+{^a} of {n} carried down into the {p}, where the cold will keep {a: it | them}.
+Down into the chill of the {p} with {a} of {n}, and the door shut tight behind.
+{^a} of {n} laid by in the {p}, against the cold metal and the colder sea.
+[larder.coldOut: a, n, p]
+{^a} of {n} brought up out of the {p}, and the warm air goes to work on {a: it | them} again.
+{^a} of {n} fetched up from the {p}, still cold to the touch, for now.
+Out of the {p} {a: comes | come} {a} of {n}, back among the common stores.
+[larder.coldGone: p]
+The {p} is no more, and all that was kept in it is carried out into the open.
+With the {p} gone, its stores are brought up to take their chances with the warm air.
+[larder.fold: a, n, t]
+By the Keeper's word, {a} of {n} {a: is | are} entered in the ledger as {t} from now on.
+[larder.yields: s, a, n]
+The {s} gave {a} of {n} in the night.
+Morning chores done: {a} of {n} from the {s}.
+The {s} earned their keep, with {a} of {n} to show for it.
+[larder.storeUnload: a, n]
+{^a} of {n} carried out through the storehouse door.
+The keeper unbarred the door, and out went {a} of {n} on a creaking handcart.
+{^a} of {n} taken down from the shelves and sent on {a: its | their} way.
+{^a} of {n} {a: leaves | leave} the storehouse, and the keeper strikes {a: it | them} from the ledger with a sigh.
+[larder.storeToss: a, n]
+{^a} of {n} thrown out behind the storehouse.
+Out the back door went {a} of {n}, and the alley cats rejoiced.
+{^a} of {n} hauled to the midden heap and left for the gulls.
+The keeper held their nose and pitched {a} of {n} into the harbor.
+[larder.storeDawn]
+Morning light slants through the storehouse shutters, and the keeper takes up the ledger.
+The harbor bells ring the hour, and the storehouse door creaks open on another day.
+Dust dances in the first sunbeams, and the keeper walks the aisles to count what the night has taken.
+Gulls cry over the rooftops as the storehouse wakes, barrel by barrel.
+[larder.storeStow: a, n]
+Stowed {a} of {n} in the storehouse.
+{^a} of {n} carried in and stacked against the wall.
+The storehouse takes in {a} of {n}, and the keeper makes a note of it.
+{^a} of {n} found a dry corner of the storehouse.
+[larder.salt: a, n, s]
+{^a} of {n} packed in {s} of salt, and set aside to keep.
+The cook rubbed {s} of salt into {a} of {n}, and laid it down in the barrel.
+Salt and patience: {a} of {n} cured against the long voyage.
+{^a} of {n} buried in salt. It won't be tender, but it will last.
+[larder.produce: a, n]
+The island's labors bore fruit: {a} of {n} added to the stores.
+A fresh delivery arrived with the morning: {a} of {n}.
+The workers brought in their share: {a} of {n}, stacked and counted.
+Another yield: {a} of {n}, fresh to the stores.
+[larder.noroom: a, n]
+{^a} of {n} arrived, but there was no room to store {a: it | them}, and {a: it was | they were} turned away.
+No space left for the {n}. The workers shrug and take {n: it | them} home.
+[larder.overload]
+The ship is overloaded and sits dangerously low in the water. She is Sinking!
+Against all good sense, more cargo was crammed aboard. She is Sinking!
+The waterline vanishes beneath the waves. She is Sinking!
+; the merchant's farewell, added after "Sold ... ." when goods are sold
+[larder.sell]
+Sold! May the shells jingle merrily in your purse.
+Gone to the market. Hope you got a good price for that one.
+The merchant counts out your shells with a smile that is just a little too wide. Hope you haggled hard.
+Off it goes, down the gangplank and into someone else's ledger.
+Sold, with the traditional handshake and the traditional suspicion that you were robbed.
+The buyer walks away whistling. That is either a good sign or a very bad one.
+A fair trade, or so the merchant swears upon three gods and his mother.
+Sold! The hold breathes a little easier.
+; how a dish turned out, added after the cooking line
+[larder.cookEnd.1]
+Effect 1.
+[larder.cookEnd.2]
+Effect 2.
+[larder.cookEnd.3]
+Effect 3.
+[larder.cookEnd.short]
+It came out plain, but it fills a belly.
+[larder.cookEnd.bust]
+It went wrong somewhere, though it's still edible, more or less.
+; lines of the sunrise reckoning
+[larder.sold: a, n, farewell]
+Sold {a} of {n}. {farewell}
+[larder.shortRan: who]
+The stores ran short: {who} got less than their share.
+[larder.rolledLost: list]
+Saves the larder rolled and lost: {list}.
+[larder.tableFailed: who]
+Saves failed at the table: {who}.
+[larder.poisoned: who]
+Poisoned by spoiled stores until the next sunrise: {who}.
+[larder.sixLevels: name]
+{name} has reached six levels of exhaustion.
+[larder.turningAgain: lot, n, roll, pct, lost, count]
+{lot}, already turning, {n: loses its | lose their} morning's share again: rolled {roll} on the d4, {pct}% of what remained. {^lost} {count: spoils | spoil}.
+
+; ---------------- The Keeper's refresh (NEW: for your approval) ----------------
+[sheet.refreshed: names, count]
+{names} {count: is | are} refreshed by the Keeper's hand, as if after a long rest.
+
+; ---------------- Long rests and the doctor (approved) ----------------
+[sheet.restBegun: name, place]
+{name} takes a room at {place} and settles in for three days' rest.
+{name} hangs up the sea bag at {place}, and a long rest begins under Flaris's roof.
+[sheet.restDay: name, place, day, days]
+{name} rests another day at {place} ({day} of {days}).
+[sheet.restDone: name, place]
+Three days ashore, and {name} is fit for the sea again: the long rest is complete.
+{name} rises from three days' rest at {place}, whole again.
+[sheet.restShort: name, place]
+{name} went short at {place}, and the long rest is broken.
+[sheet.restLeft: name, place]
+{name} left {place}, and the long rest is broken.
+[sheet.restBroken: name]
+{name}'s long rest is broken.
+[sheet.doctor: name, place, fee]
+A doctor tends {name} at {place}, for {fee}.
+[sheet.cured: name, disease]
+{name} is cured of {disease}.
+The fever breaks, and {name} is free of {disease}.
+
+; ---------------- Harvesting (approved) ----------------
+[harvest.done: who, creature, parts]
+{who} works over the {creature} with skinner's knives and comes away with {parts}.
+[harvest.failed: who, creature]
+{who} botches the {creature}: every part is ruined, and half the meat goes to the gulls.
+[harvest.meat: rations, meat, creature, place]
+{rations} rations of {meat} from the {creature} go down into {place}'s hold.

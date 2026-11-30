@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oceana: The Ship's Tools</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Crimson+Pro:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="card topbar">
+    <div class="titlerow">
+      <div><span class="kicker">Oceana</span> <span id="testTag" class="testtag" hidden></span><h1>The Ship's Tools</h1></div>
+      <div class="row">
+        <span class="datepill" id="liveDate" title="The campaign date"></span>
+        <span id="status" class="status">Waking</span>
+      </div>
+    </div>
+    <nav class="row navrow">
+      <button id="homeBtn">Home</button>
+      <button id="logBtn">Full Log</button>
+      <button id="undoBtn" hidden>Undo</button>
+      <span class="spacer"></span>
+      <button id="whoBtn" class="sm">Who's here?</button>
+      <button id="keeperLink" class="sm" hidden>Keeper's Cabin</button>
+      <button id="keeperBtn" class="sm" hidden>DM's Access</button>
+    </nav>
+  </header>
+  <main id="main"><div class="card"><p class="note">Waking the ledger...</p></div></main>
+</div>
+<div id="toast" class="toast"></div>
+<script type="module">
+  import { boot } from "./core/app.js";
+  import { loadFeatures } from "./features.js";
+  boot(loadFeatures);
+</script>
+</body>
+</html>

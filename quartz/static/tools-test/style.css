@@ -1,0 +1,273 @@
+/* The look of the tools, carried over from the Ship's Larder. */
+
+:root{
+  color-scheme: light;
+  --bg:#f3e9d2; --card:#fbf5e6; --ink:#2f2416; --muted:#7a6648; --line:#d8c7a2;
+  --accent:#1f5a6b; --accent-ink:#fbf5e6; --warn:#9a3b1f; --gold:#a7781f; --good:#3f6b2f;
+  --shadow:0 1px 0 rgba(0,0,0,.04),0 6px 18px rgba(60,40,10,.10);
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#161618; --card:#1f1d1b; --ink:#efe3c8; --muted:#a8946f; --line:#3d3326;
+  --accent:#5fa7b8; --accent-ink:#161618; --warn:#e07a55; --gold:#d9a94a; --good:#8fbf72;
+  --shadow:0 6px 18px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--ink);font:17px/1.45 "Crimson Pro",Georgia,serif}
+.wrap{max-width:1100px;margin:0 auto;padding:18px 16px 40px}
+h1,h2,h3{font-family:"IM Fell English SC","IM Fell English",Georgia,serif;font-weight:400;margin:0}
+h1{font-size:2.1rem;letter-spacing:.02em}
+h2{font-size:1.35rem;margin-bottom:8px}
+.sub{font-family:"IM Fell English",Georgia,serif;font-style:italic;color:var(--muted);margin:2px 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;box-shadow:var(--shadow);margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.titlerow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.status{font-size:.9rem;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap}
+.status.live{color:var(--good);border-color:var(--good)}
+.status.off{color:var(--warn);border-color:var(--warn)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{border:1px dashed var(--line);border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-size:1.45rem;font-family:"IM Fell English",serif;font-weight:400}
+.stat span{color:var(--muted);font-size:.9rem}
+button,select,input{font:inherit;color:var(--ink)}
+button{background:transparent;border:1px solid var(--line);border-radius:7px;padding:5px 11px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-family:"IM Fell English SC",serif;font-size:1.15rem;padding:7px 18px}
+button.primary:hover{filter:brightness(1.08);color:var(--accent-ink)}
+button.danger{color:var(--warn)} button.danger:hover{border-color:var(--warn)}
+button.sm{padding:2px 8px;font-size:.88rem}
+select,input[type=number],input[type=text],textarea{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:5px 8px;max-width:100%}
+input[type=number]{width:90px}
+label.inline{display:flex;gap:6px;align-items:center;color:var(--muted)}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.97rem}
+th{font-family:"IM Fell English SC",serif;font-weight:400;text-align:left;color:var(--muted);border-bottom:1px solid var(--line);padding:6px}
+td{border-bottom:1px solid var(--line);padding:6px;vertical-align:middle}
+tr.empty td{color:var(--muted);font-style:italic;text-align:center;padding:18px}
+.die{display:inline-block;min-width:44px;text-align:center;border:1px solid var(--gold);color:var(--gold);border-radius:999px;padding:0 8px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.die.turn{border-color:var(--warn);color:var(--warn)}
+.die.never{border-color:var(--good);color:var(--good)}
+.die.perish{border-color:var(--warn);color:var(--warn);border-style:dashed}
+.spoiled{color:var(--warn)}
+.tag{color:var(--muted);font-size:.88rem}
+.acts{display:flex;flex-wrap:wrap;gap:4px}
+.log{max-height:360px;overflow:auto;font-size:.95rem}
+.log .day{font-family:"IM Fell English SC",serif;margin:10px 0 2px;color:var(--accent)}
+.log .flour{font-family:"IM Fell English",serif;font-style:italic;color:var(--muted);margin-bottom:4px}
+.log p{margin:2px 0 2px 10px}
+.log p.bad{color:var(--warn)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);max-width:min(520px,94vw);box-shadow:var(--shadow)}
+dialog::backdrop{background:rgba(20,12,4,.45)}
+dialog .grid{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin:12px 0}
+textarea{width:100%;min-height:110px;font:13px/1.3 monospace}
+.note{color:var(--muted);font-size:.9rem;font-style:italic}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:.95}
+@media (max-width:640px){h1{font-size:1.6rem} td,th{padding:5px 4px}}
+[hidden]{display:none!important}
+.snark{font-family:"IM Fell English",Georgia,serif;font-size:1.08rem;line-height:1.5;margin:10px 0 4px}
+.kicker{font-family:"IM Fell English SC",serif;color:var(--accent);letter-spacing:.06em;font-size:1rem}
+.keeperrow{justify-content:flex-end;margin-top:4px}
+#shipList table td,#trashList table td,#chestList table td{padding:8px 6px}
+
+.sect td{font-family:"IM Fell English SC",serif;color:var(--accent);background:transparent;padding-top:14px;border-bottom:1px solid var(--line);letter-spacing:.04em}
+.tonline{margin:0 0 10px;font-size:1.02rem}
+.tonline.sinking{color:var(--warn)}
+.over{color:var(--warn);font-weight:600;margin-left:6px}
+.sep{color:var(--muted);margin:0 4px}
+.testtag{font-size:.78rem;color:var(--gold);border:1px solid var(--gold);border-radius:999px;padding:0 7px;margin-left:4px;vertical-align:2px}
+.sub3{font-family:"IM Fell English SC",serif;font-weight:400;font-size:1.1rem;margin:12px 0 4px}
+button.primary-sm{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.primary-sm:hover{filter:brightness(1.08);color:var(--accent-ink)}
+dialog .grid [hidden]{display:none!important}
+
+#shade{position:absolute;left:0;top:0;width:100%;background:rgba(20,12,4,.35);z-index:40}
+dialog{max-height:88vh;overflow:auto;overscroll-behavior:contain}
+dialog.panel{position:absolute;left:8px;right:8px;margin:0 auto;max-width:620px;width:auto;max-height:none;overflow:visible;z-index:50}
+.toast.near{position:absolute;bottom:auto;transform:translateX(-50%);z-index:60}
+.choices{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.choice{color:var(--ink)}
+.fate{color:var(--accent);font-size:.85rem;margin-left:4px;cursor:help}
+.dlist{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.drow{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.drow.here{border-color:var(--accent)}
+.dhead{color:var(--ink);font-size:1.02rem}
+.dsum p{margin:4px 0;font-size:.93rem}
+.crewchk{color:var(--good)}
+.crewchk.short{color:var(--warn)}
+.warn{color:var(--warn)}
+.ings{margin:8px 0;padding-left:18px}
+.ings li.ok{color:var(--good)}
+.ings li.no{color:var(--warn)}
+dialog .grid{grid-template-columns:auto minmax(0,1fr)}
+dialog .grid>*{min-width:0}
+dialog .grid>input[type=text],dialog .grid>select,dialog .grid textarea{width:100%;box-sizing:border-box}
+dialog .grid .row{flex-wrap:wrap;min-width:0}
+dialog .grid .row input[type=text]{flex:1 1 140px;min-width:0}
+@media (max-width:480px){dialog .grid{gap:6px 8px}dialog .grid>label{overflow-wrap:anywhere}}
+.toast.near{left:12px;right:12px;margin:0 auto;width:max-content;max-width:calc(100% - 24px);transform:none;border-radius:14px;text-align:center}
+dialog.panel form>:first-child{scroll-margin-top:28px}
+.feedall{margin:6px 0 2px;font-weight:600;color:var(--ink)}
+/* ---- Armor. When the Quartz site swaps this page in by a link, its own stylesheet comes along
+   and would recolor our text, restyle our tick boxes and redraw our tables. These rules are a
+   notch more specific than Quartz's, so the larder always looks like itself. ---- */
+html:root{width:auto;overflow-x:visible}
+html body{background:var(--bg);color:var(--ink);font:17px/1.45 "Crimson Pro",Georgia,serif}
+html body p,html body ul,html body ol,html body li,html body tr,html body td,html body a,html body text{color:inherit;fill:currentColor;line-height:inherit;text-wrap:wrap}
+html body h1,html body h2,html body h3,html body h4,html body thead{color:inherit;font-family:"IM Fell English SC","IM Fell English",Georgia,serif;font-weight:400;margin-top:0}
+html body h1{margin-bottom:0} html body h2{margin-bottom:8px} html body h3{margin-bottom:0}
+html body h3.sub3{margin:12px 0 4px}
+html body strong{font-weight:700}
+html body a{font-weight:inherit;text-decoration:underline}
+html body tr{border:0}
+html body th{text-align:left;border-bottom:1px solid var(--line);padding:6px}
+html body td{border-bottom:1px solid var(--line);padding:6px}
+@media (max-width:640px){html body td,html body th{padding:5px 4px}}
+html body #shipList table td,html body #trashList table td,html body #chestList table td{padding:8px 6px}
+html body tr.empty td{padding:18px}
+html body input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;position:static;transform:none;margin:0 2px 0 0;width:16px;height:16px;flex:none;border:revert;border-radius:revert;background:revert;color:inherit;accent-color:var(--accent);vertical-align:middle}
+html body input[type=checkbox]::after,html body input[type=checkbox]:checked::after{content:none;display:none}
+/* The way back to the site, shown only when the larder is open as a page of its own */
+html body a.backlink{display:inline-block;border:1px solid var(--line);border-radius:7px;padding:2px 8px;font-size:.88rem;color:var(--ink);text-decoration:none;line-height:1.45;background:transparent}
+html body a.backlink:hover{border-color:var(--accent);color:var(--accent)}
+html body a.backlink[hidden]{display:none}
+.backrow{margin-bottom:6px}
+
+/* ---- Tabs: the hold, the cold, the hidden, the bunks and the guns ---- */
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:-4px 0 12px}
+.tabs button{border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;padding:4px 14px;color:var(--muted);font-family:"IM Fell English SC",serif;font-size:1.02rem;background:transparent;margin-bottom:-1px}
+.tabs button:hover{color:var(--accent);border-color:transparent}
+.tabs button.on{border-color:var(--line);background:var(--card);color:var(--ink)}
+.pane.off{display:none}
+.stat .three{display:flex;flex-wrap:wrap;gap:2px 12px;font-family:"Crimson Pro",Georgia,serif;font-size:.88rem;color:var(--muted)}
+.stat .three em{font-style:normal;color:var(--ink);font-family:"IM Fell English",serif;font-size:1.3rem}
+.stat .three .cur em{color:var(--accent)}
+/* ---- The bunks ---- */
+.bunkbar{margin-bottom:10px}
+.bunks{display:flex;flex-direction:column;gap:8px}
+.bunk{border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.bunk.sick{border-left:3px solid var(--warn)}
+.bmain{display:grid;grid-template-columns:auto minmax(120px,1fr) auto auto auto auto;grid-template-areas:"o n f w x m";gap:6px 12px;align-items:center}
+.bmain .ord{grid-area:o}.bmain .who{grid-area:n}.bmain .f{grid-area:f}.bmain .w{grid-area:w}.bmain .x{grid-area:x}.bmain .menu{grid-area:m}
+.ord{display:flex;flex-direction:column;gap:2px}
+button.ar{padding:0 6px;font-size:.78rem;line-height:1.3}
+button.ar:disabled{opacity:.35;cursor:default}
+.who{font-size:1.05rem;min-width:0;overflow-wrap:anywhere}
+.who .cnt{color:var(--muted);font-size:.92rem}
+.bunk .lbl{color:var(--muted);font-size:.85rem;margin-right:3px}
+.bunk label.f,.bunk label.w,.bunk label.x{display:flex;align-items:center;gap:2px;color:var(--muted)}
+.bunk select{padding:2px 4px}
+.bunk input[type=number]{width:52px;padding:2px 4px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.chip{font-size:.8rem;border:1px solid var(--line);border-radius:999px;padding:0 8px;color:var(--muted);white-space:nowrap}
+.chip.dis{border-color:var(--warn);color:var(--warn)}
+.chip.pois{border-color:var(--gold);color:var(--gold)}
+.chip.ash{border-color:var(--good);color:var(--good)}
+.ticks{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0 2px 34px;font-size:.9rem;color:var(--muted)}
+.ticks label{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.mixed{color:var(--gold);font-style:italic;font-size:.9rem}
+.tkbtn{display:none}
+button.linkish{border:0;padding:0 2px;color:var(--accent);font-size:.9rem;background:transparent}
+.heads{margin:8px 0 2px 34px;border-top:1px dashed var(--line);padding-top:6px;display:flex;flex-direction:column;gap:6px}
+.head{display:grid;grid-template-columns:minmax(110px,1fr) auto auto auto auto;gap:4px 10px;align-items:center;font-size:.95rem}
+.head.sick .hn{color:var(--warn)}
+.head .hticks{grid-column:1/-1}
+.head .hticks .ticks{margin:0 0 4px 18px;font-size:.85rem}
+.bunk button.menu{justify-self:end}
+.bunkrep{margin-top:6px;border-top:1px dashed var(--line);padding-top:4px}
+.bunkrep p,.saveline{margin:4px 0;font-size:.93rem}
+.saveline{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+button.mk{padding:1px 8px;font-size:.88rem;border-radius:999px}
+button.mk.mk-p{border-color:var(--good);color:var(--good)}
+button.mk.mk-f,button.mk.mk-f5{border-color:var(--warn);color:var(--warn);font-weight:600}
+@media (max-width:640px){
+  .bmain{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+  .bmain .ord{order:1}.bmain .who{order:2;flex:1 1 60%}.bmain .menu{order:3}.bmain .f{order:4}.bmain .w{order:5}.bmain .x{order:6}
+  .ord{flex-direction:row}
+  .bunk.one:not(.tk)>.ticks{display:none}
+  .bunk.one .tkbtn{display:inline}
+  .ticks,.heads{margin-left:0}
+  .head{grid-template-columns:auto auto 1fr auto}
+  .head .hn{grid-column:1/-1}
+  .tabs button{padding:4px 10px}
+}
+
+/* ---------------- Added for the tools ---------------- */
+html.framed,html.framed body{overflow:hidden}
+html{scrollbar-gutter:stable}
+.topbar{padding:12px 14px}
+.navrow{margin-top:8px}
+.spacer{flex:1}
+.datepill{font-family:"IM Fell English SC",serif;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:1px 10px;white-space:nowrap}
+.homegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.homebtn{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:12px 14px;font-family:"IM Fell English SC",serif;font-size:1.2rem}
+.homebtn span{font-family:"Crimson Pro",Georgia,serif;font-size:.92rem;color:var(--muted)}
+.shade{position:fixed;inset:0;background:rgba(20,12,4,.45);z-index:40}
+.shade.panelshade{position:absolute;left:0;top:0;width:100%;background:rgba(20,12,4,.35)}
+.pop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;width:min(520px,94vw);max-height:88vh;overflow:auto;margin:0}
+.pop.wide{width:min(760px,96vw)}
+.pop.panel{position:absolute;transform:none;left:8px;right:8px;margin:0 auto;max-height:none;overflow:visible}
+.pop .grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;align-items:center;margin:12px 0}
+.pop .grid>*{min-width:0}
+.popbtns{justify-content:flex-end;margin-top:12px}
+.toast.near{position:absolute;bottom:auto;left:12px;right:12px;margin:0 auto;width:max-content;max-width:calc(100% - 24px);transform:none;border-radius:14px;text-align:center;z-index:60}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:.88rem;color:var(--muted);margin:1px 2px}
+.chip.good{color:var(--good);border-color:var(--good)} .chip.bad{color:var(--warn);border-color:var(--warn)}
+.block{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}
+.block .scores{display:grid;grid-template-columns:repeat(6,1fr);text-align:center;margin:6px 0}
+.block .scores b{display:block;font-family:"IM Fell English SC",serif;font-weight:400;color:var(--muted)}
+.tracker{display:inline-flex;align-items:center;gap:4px}
+.tracker input{width:64px}
+.mini{font-size:.88rem;color:var(--muted)}
+@media (max-width:640px){.homegrid{grid-template-columns:1fr}}
+@media (max-width:640px){
+  table.bunks thead{display:none}
+  table.bunks tr:not(.sect){display:grid;grid-template-columns:1fr 1fr auto;gap:4px 8px;padding:6px 0;border-bottom:1px solid var(--line)}
+  table.bunks tr:not(.sect) td{border:0;padding:2px 0}
+  table.bunks tr:not(.sect) td:first-child{grid-column:1/-1}
+  table.bunks td.ticks{grid-column:1/-1}
+  table.bunks select{width:100%}
+}
+
+/* Inventory: keep the table inside a phone's width */
+table.items select { max-width: 9.5em; }
+@media (max-width: 560px) {
+  table.items th:nth-child(4), table.items td:nth-child(4) { display: none; }
+  table.items select { max-width: 7.5em; font-size: .9em; }
+}
+
+/* Ship actions */
+.firegrid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;align-items:center;max-width:620px;margin-bottom:8px}
+.firegrid select,.firegrid input[type=number]{max-width:100%}
+table.actions td{vertical-align:middle}
+@media (max-width:560px){
+  table.actions thead{display:none}
+  table.actions tr{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:6px 0;border-bottom:1px solid var(--line)}
+  table.actions td{border:0;padding:2px 0}
+}
+
+/* The sheet */
+.sheet .abil{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:8px 0}
+.sheet .abil .stat{text-align:center;padding:6px 4px}
+.sheet .abil .stat span{display:block}
+.sheet .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.sheet table.skills{width:100%;border-collapse:collapse}
+.sheet table.skills td{padding:2px 6px;border-bottom:1px solid var(--line)}
+.sheet table.skills td:first-child{width:28px;color:var(--accent)}
+.sheet table.skills td:last-child{text-align:right;width:44px}
+.sheet .two p{margin:4px 0}
+.sheet .hp{margin:10px 0}
+.sheet .feature .ftext{margin-top:4px;white-space:normal}
+.sheet .tabs{margin-top:10px}
+@media (max-width:640px){
+  .sheet .abil{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .sheet .two{grid-template-columns:1fr}
+}
+/* forms on a page of their own (the importer's review, the level-up assistant) */
+.card form .grid,.card .formgrid{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:8px 12px;align-items:center;margin:12px 0}
+.card form .grid>*,.card .formgrid>*{min-width:0}
+.card form .grid>input,.card form .grid>select{width:100%;box-sizing:border-box}
+@media (max-width:640px){.card form .grid,.card .formgrid{grid-template-columns:auto minmax(0,1fr)}}
+/* a long word or link with no spaces wraps instead of widening the page */
+.card p,.card .ftext,.card .drow,.card .mini,.pop p,.pop .ftext{overflow-wrap:anywhere}
