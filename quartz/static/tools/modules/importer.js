@@ -11,7 +11,7 @@ import { readAurora, isAurora } from "./import/read-aurora.js";
 import { readForm, isFormSheet } from "./import/read-form.js";
 import * as IX from "./index/index.js";
 import { loadCatalog, catalogMatch, CONTAINERS, ammoKind, itemsAt, contsFor, SPARE_NAMES } from "./inventory.js";
-import { sheetOf, ABIL, ABIL_NAME, SKILLS } from "./sheet.js";
+import { sheetOf, ABIL, ABIL_NAME, SKILLS, armorClass } from "./sheet.js";
 
 const FEATURE_TYPES = ["Class Feature", "Archetype Feature", "Racial Trait", "Feat", "Feat Feature", "Background Feature", "Sub Race"];
 const DEFAULT_ABIL = { bard: "cha", cleric: "wis", druid: "wis", paladin: "cha", ranger: "wis", sorcerer: "cha", warlock: "cha", wizard: "int", artificer: "int", fighter: "int", rogue: "int", "blood hunter": "int" };
@@ -162,7 +162,9 @@ export function diffSheet(mine, d) {
     const moved = base && path in base && !same(base[path] == null ? "" : base[path], a == null ? "" : a);
     rows.push({ path, label, mine: a, theirs: b, played: !!(played || moved) });
   };
-  for (const [k, l] of SCALARS) add(k, l, mine[k], d.sheet[k], inPlay[k]);
+  // An AC the tools work out from worn armor isn't the PDF's to change, nor a change made in play
+  const acAuto = !!armorClass(mine);
+  for (const [k, l] of SCALARS) { if (acAuto && (k === "ac" || k === "acNote")) continue; add(k, l, mine[k], d.sheet[k], inPlay[k]); }
   add("classes", "Classes and levels", classText(mine.classes), classText(d.sheet.classes), inPlay.classes);
   for (const a of ABIL) add("scores/" + a, ABIL_NAME[a], +(mine.scores || {})[a] || 10, +(d.sheet.scores[a] || 10), inPlay["scores/" + a] || inPlay.scores);
   for (const a of ABIL) add("saves/" + a, ABIL_NAME[a] + " save proficiency", !!(mine.saves || {})[a], !!d.sheet.saves[a], inPlay.saves);
@@ -314,7 +316,7 @@ export function itemUpdates(at, list, existing = []) {
     if (kind && !cont && !it.magic) { ammo.push([kind, it.qty, it]); continue; }
     const id = uid("i");
     const bz = catalogMatch(it.bazaar || it.name), chg = (String((bz || {}).note || "").match(/(\d+)\s+(uses|charges)\b/i) || [])[1];
-    u["items/" + id] = { chargesMax: chg ? +chg : null, charges: chg ? +chg : null, name: it.name, qty: it.qty, at, loc: it.stored ? "sea chest aboard" : it.from ? "backpack" : "carried", worn: !!it.worn, magic: !!it.magic, notes: it.note || "", bazaar: it.bazaar || null, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0 };
+    u["items/" + id] = { chargesMax: chg ? +chg : null, charges: chg ? +chg : null, name: it.name, qty: it.qty, at, loc: it.stored ? "sea chest aboard" : it.from ? "backpack" : "carried", worn: !!it.worn || !!cont, magic: !!it.magic, notes: it.note || "", bazaar: it.bazaar || null, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0 };
     if (cont) conts.push(Object.assign({ id }, u["items/" + id]));
   }
   for (const [kind, n0] of ammo) {

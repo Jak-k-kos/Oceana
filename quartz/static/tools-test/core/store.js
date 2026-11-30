@@ -101,7 +101,7 @@ export const store = {
   clearUndo() { HIST.length = 0; },
 
   /* Straight writes outside data/ (log, backups, settings kept elsewhere). */
-  raw: { get: p => DB.get(p), set: (p, v) => DB.set(p, v), push: (p, v) => DB.push(p, v), on: (p, f) => DB.on(p, f), onLast: (p, n, f) => DB.onLast(p, n, f) },
+  raw: { get: p => DB.get(p), set: (p, v) => DB.set(p, v), update: o => DB.update(o), push: (p, v) => DB.push(p, v), on: (p, f) => DB.on(p, f), onLast: (p, n, f) => DB.onLast(p, n, f) },
 };
 
 function prefix(changes) { const o = {}; for (const p in changes) o["data/" + p] = changes[p]; return o; }

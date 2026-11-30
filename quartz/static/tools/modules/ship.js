@@ -8,7 +8,7 @@
 import { register } from "../core/registry.js";
 import { store } from "../core/store.js";
 import { $, esc, uid, fmt, rnd, roll, toArr, sum, clean, lc } from "../core/util.js";
-import { rule, ruleNum, ruleSection, say } from "../core/text.js";
+import { rule, ruleNum, ruleSection, say, crewTemplates } from "../core/text.js";
 import { ask, toast, confirmBox, snark, fitFrame } from "../core/ui.js";
 import { isKeeper } from "../core/keeper.js";
 import { go } from "../core/app.js";
@@ -148,6 +148,9 @@ function actors(pid) {
     if (p.link && p.link.type === "pc") { const s = store.get("sheets/" + p.link.id) || {}; if (!s.archived) out.push({ key: "pc:" + p.link.id, name: s.name || personName(p), pc: true }); }
     else if (p.link && p.link.type === "card") { const c = store.get("cards/" + p.link.id) || {}; if (!c.outOfAction && !c.archived) out.push({ key: "card:" + p.link.id, name: c.name || personName(p), pc: false, card: c, crowd: !c.companion && c.crew !== false }); }
   }
+  // Hired hands the Keeper set to act on their own: each takes their own roll, by their stat block
+  const tpl = Object.fromEntries(crewTemplates().map(t => [lc(t.role), t]));
+  for (const p of ps) { if (p.link) continue; const row = store.get("rows/" + p.row) || {}; if (!row.solo || !row.template || p.out) continue; const t = tpl[lc(row.template)] || {}; out.push({ key: "hand:" + p.id, name: personName(p, row), pc: false, card: { sail: t.sail || 0, operate: t.operate || 0, command: t.command || 0 } }); }
   // Hands left over after the Crew Bonus act on their own; the rest are folded into it.
   if (cb.leftover) out.push({ key: "hands", name: `Hired hands left over (${cb.leftover})`, pc: false, hands: cb.leftover });
   return out;

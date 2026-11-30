@@ -3,7 +3,7 @@ import { $, esc, when } from "./util.js";
 import { loadWords, loadRules, loadCrew, say } from "./text.js";
 import { connect, DB } from "./db.js";
 import { store } from "./store.js";
-import { followTheme, startFrameFitting, fitFrame, ask, tell, toast, confirmBox, resolveConflict, snark, EMBEDDED } from "./ui.js";
+import { followTheme, startFrameFitting, fitFrame, ask, tell, toast, confirmBox, confirmTwice, resolveConflict, snark, EMBEDDED } from "./ui.js";
 import { startKeeper, isKeeper, onKeeper, keeperButton, keeperButtonText } from "./keeper.js";
 import { startLog, onLog, entries, renderLog, who, setWho } from "./log.js";
 import { loadCalendar, calendarLoaded, fmtDate, eventsOn, eveOf, vaultDate, same, diffDays, months, noteUrl, nightWord } from "./date.js";
@@ -66,7 +66,22 @@ const CORE_ROUTES = {
   log(arg, el) {
     const f = { text: (window.__logFilter || {}).text || "" };
     el.innerHTML = `<div class="card"><div class="titlerow"><h2>The Full Log</h2><input type="text" id="logFind" placeholder="Search the log" value="${esc(f.text)}"></div><div id="logBody"></div></div>`;
-    const draw = () => { $("logBody").innerHTML = renderLog(entries({ text: $("logFind").value }), { max: 400 }); fitFrame(); };
+    const keeper = isKeeper();
+    const draw = () => {
+      const list = entries({ text: $("logFind").value });
+      $("logBody").innerHTML = renderLog(list, { max: 400, del: keeper }) + (keeper ? `<div class="row keeperrow"><button class="danger" id="logShown">Strike what's shown${$("logFind").value ? " (" + list.length + ")" : ""}</button><button class="danger" id="logAll">Clear the whole log...</button></div><p class="mini">Struck lines are gone for good. Clearing the whole log saves a copy to this device first.</p>` : "");
+      if (keeper) {
+        $("logBody").querySelectorAll("[data-dellog]").forEach(b => b.onclick = () => store.raw.update({ ["log/" + b.dataset.dellog]: null }));
+        $("logShown").onclick = () => { if (!$("logFind").value) return toast("Search for something first; to clear everything, use Clear the whole log."); confirmBox("Strike These?", `${list.length} line${list.length === 1 ? "" : "s"} matching "${esc($("logFind").value)}" leave the log for good.`, "Strike them", () => store.raw.update(Object.fromEntries(list.map(e => ["log/" + e.key, null])))); };
+        $("logAll").onclick = () => confirmTwice("Clear the Whole Log?", "Every line in the log goes, for everyone. A copy is saved to this device first.", "Clear it", async () => {
+          const all = (await store.raw.get("log")) || {};
+          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(all, null, 1)], { type: "application/json" })); a.download = "oceana-log-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+          const keys = Object.keys(all); for (let i = 0; i < keys.length; i += 500) await store.raw.update(Object.fromEntries(keys.slice(i, i + 500).map(k => ["log/" + k, null])));
+          toast("The log is clear. A copy was saved to this device.");
+        });
+      }
+      fitFrame();
+    };
     $("logFind").oninput = () => { window.__logFilter = { text: $("logFind").value }; draw(); };
     draw();
   },

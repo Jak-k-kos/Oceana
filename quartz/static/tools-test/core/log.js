@@ -28,13 +28,13 @@ export function entries(filter = {}) {
   });
 }
 /* Grouped by campaign day, newest first. */
-export function renderLog(list, { max = 200 } = {}) {
+export function renderLog(list, { max = 200, del = false } = {}) {
   if (!list.length) return `<p class="note">Nothing written here yet.</p>`;
   let html = "", lastDay = null;
   for (const e of list.slice(0, max)) {
     const day = e.date ? fmtDate(e.date) : "";
     if (day !== lastDay) { html += `<div class="day">${esc(day || "Undated")}</div>`; lastDay = day; }
-    html += `<p class="${e.bad ? "bad" : ""}">${esc(e.text)}<span class="tag"> &middot; ${esc(e.who ? e.who + ", " : "")}${esc(when(e.at))}</span></p>`;
+    html += `<p class="${e.bad ? "bad" : ""}">${esc(e.text)}<span class="tag"> &middot; ${esc(e.who ? e.who + ", " : "")}${esc(when(e.at))}</span>${del ? ` <button class="sm danger" data-dellog="${esc(e.key)}" title="Strike this line from the log">&times;</button>` : ""}</p>`;
   }
   return `<div class="log">${html}</div>`;
 }

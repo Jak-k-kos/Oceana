@@ -114,7 +114,7 @@ export function crewAboard(pid) {
   const npcs = ps.filter(p => !(p.link && p.link.type === "pc"));
   const able = npcs.filter(p => {
     if (p.link && p.link.type === "card") { const c = store.get("cards/" + p.link.id) || {}; return !c.outOfAction && !c.companion && c.crew !== false; }
-    const row = store.get("rows/" + p.row) || {}; return !!row.template && !p.out;
+    const row = store.get("rows/" + p.row) || {}; return !!row.template && !p.out && !row.solo;   // hands acting on their own aren't in the Crew Bonus
   });
   const pl = place(pid) || {}, max = pl.maxCrew || 0;
   const usable = max ? Math.max(0, Math.min(able.length, max - pcs.length)) : able.length;
@@ -212,7 +212,7 @@ export function drawBunks(el, pid, opts = {}) {
     const id1 = one ? `data-pid="${esc(p0.id)}"` : rid;
     h += `<div class="bunk${ps.some(sick) ? " sick" : ""}${one ? " one" : ""}${one && OPEN_P.has(p0.id) ? " tk" : ""}" ${rid}><div class="bmain">
       <div class="ord"><button class="ar" data-bk="up" ${rid} ${ri ? "" : "disabled"} aria-label="Up">&#9650;</button><button class="ar" data-bk="down" ${rid} ${ri < rows.length - 1 ? "" : "disabled"} aria-label="Down">&#9660;</button></div>
-      <div class="who">${esc(one ? personName(p0, r) : r.name)}${one ? ` <button class="linkish tkbtn" data-bk="popen" data-pid="${esc(p0.id)}">${OPEN_P.has(p0.id) ? "&#9662; ticks" : "&#9656; ticks"}</button>` : ` <span class="cnt">&times; ${ps.length}</span>`}${gchips}</div>
+      <div class="who">${esc(one ? personName(p0, r) : r.name)}${one ? ` <button class="linkish tkbtn" data-bk="popen" data-pid="${esc(p0.id)}">${OPEN_P.has(p0.id) ? "&#9662; ticks" : "&#9656; ticks"}</button>` : ` <span class="cnt">&times; ${ps.length}</span>`}${r.solo ? `<span class="chip">on their own</span>` : ""}${gchips}</div>
       <label class="f"><span class="lbl">Food</span>${sel("food", p0.food, id1, !one && !same("food"))}</label>
       <label class="w"><span class="lbl">Water</span>${sel("water", p0.water, id1, !one && !same("water"))}</label>
       <label class="x"><span class="lbl">Exh</span>${one ? `<input type="number" data-b="ex" ${id1} min="0" max="6" value="${p0.ex || 0}">` : `<span class="mixed">${lo === hi ? lo : lo + " to " + hi}</span>`}</label>
@@ -287,6 +287,8 @@ function bunkMenu(pid, rid, id) {
   if (id) opts.push(["name", "Name"], ["con", "Con save and advantage"], ["split", "Split off"], ["move", "Move to another place"], ["leave", "Leave"]);
   else if (one) opts.push(["rename", "Rename"], ["con", "Con save and advantage"], ["move", "Move to another place"], ["combine", "Combine with another row"], ["leave", "Leave"]);
   else opts.push(["rename", "Rename the group"], ["more", "Take more aboard"], ["role", "Crew role and wages"], ["move", "Move how many"], ["combine", "Combine with another row"], ["leave", "Leave how many"]);
+  // A hired hand can act on their own (their own roll, by their stat block) instead of feeding the Crew Bonus
+  if (row.template && (one || !id)) opts.splice(opts.length - 1, 0, ["solo", row.solo ? "Back into the Crew Bonus" : one ? "Acts on their own (out of the Crew Bonus)" : "Act on their own (split off one with Split off first to free just one)"]);
   const p = id ? Object.assign(store.get("people/" + id), { id }) : (one ? ps[0] : null);
   const h = ask(`<h2>${esc(id ? personName(p, row) : one ? personName(ps[0], row) : row.name)}</h2><div class="choices">${opts.map(([v, t]) => `<button type="submit" class="choice" value="x-${v}">${esc(t)}</button>`).join("")}</div>`, () => { }, "Close", { noCancel: true });
   h.pop.querySelectorAll(".choices button").forEach(b => b.onclick = ev => {
@@ -299,6 +301,7 @@ function bunkMenu(pid, rid, id) {
     else if (v === "combine") combineDialog(pid, rid);
     else if (v === "more") moreDialog(pid, rid);
     else if (v === "role") roleDialog(pid, rid);
+    else if (v === "solo") store.commit({ ["rows/" + rid + "/solo"]: !row.solo }, { label: row.solo ? "back into the Crew Bonus" : "acting on their own" });
   });
 }
 function renameDialog(pid, rid, id) {

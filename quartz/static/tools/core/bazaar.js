@@ -52,6 +52,16 @@ export function tablesOf(doc) {
   return out;
 }
 /* Headed paragraphs, for pages written as ### Name / Desc: lines (Ship Upgrades). */
+/* Every heading below the top with the words under it, for write-ups like "## Deadman's Draught" */
+export function sectionsOf(doc) {
+  const root = doc.querySelector("article") || doc.body, out = []; let cur = null;
+  root.querySelectorAll("h1,h2,h3,h4,p,li").forEach(el => {
+    if (el.tagName === "H1") cur = null;
+    else if (/^H[234]$/.test(el.tagName)) { cur = { name: clean(el.textContent), lines: [] }; out.push(cur); }
+    else if (cur) cur.lines.push(clean(el.textContent));
+  });
+  return out;
+}
 export function blocksOf(doc) {
   const root = doc.querySelector("article") || doc.body, out = []; let cur = null, h1 = "";
   root.querySelectorAll("h1,h2,h3,p,li").forEach(el => {
@@ -78,7 +88,7 @@ export const itemId = name => renamedId(slug(name));
 
 /* Read every page the tools use. Returns { pages: {key: {title, tables, blocks, sig}}, report: [] }.
    Results are kept on the device and reused while the pages haven't changed. */
-const CACHE_KEY = "oceana-tools-bazaar-2";
+const CACHE_KEY = "oceana-tools-bazaar-3";
 export async function readSite({ only } = {}) {
   const res = await fetch(SITE_BASE + "static/contentIndex.json", { cache: "no-cache" });
   if (!res.ok) throw new Error("The site's page index could not be read.");
@@ -95,7 +105,7 @@ export async function readSite({ only } = {}) {
       if (cache[name] && cache[name].sig === sig) { out.pages[name] = cache[name]; continue; }
       const page = await fetchPage(path);
       if (!page) { out.report.push({ where: info.title || PAGE_NAME[key], why: "the page could not be opened" }); continue; }
-      out.pages[name] = { title: info.title || PAGE_NAME[key], path, sig, tables: tablesOf(page.doc), blocks: blocksOf(page.doc) };
+      out.pages[name] = { title: info.title || PAGE_NAME[key], path, sig, tables: tablesOf(page.doc), blocks: blocksOf(page.doc), sections: sectionsOf(page.doc) };
     }
   }
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(out.pages)); } catch (e) { }

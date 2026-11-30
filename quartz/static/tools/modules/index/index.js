@@ -44,7 +44,14 @@ async function fetchPart(part) {
   const locked = indexLocked();
   const url = BASE + "index-" + part + (locked ? ".lock" : ".json");
   const res = await fetch(url, { cache: "no-cache" });
-  if (!res.ok) throw new Error("The index isn't on the site yet (" + url + ").");
+  if (!res.ok) {
+    // Say plainly when the other kind of file is there instead
+    const other = BASE + "index-" + part + (locked ? ".json" : ".lock");
+    let has = false; try { has = (await fetch(other, { method: "HEAD", cache: "no-cache" })).ok; } catch (e) { }
+    if (has && locked) throw new Error("The index is locked, so it reads the .lock files, but the site has the plain .json ones. Download the locked files from the Index Builder (Keeper), or turn the lock off there.");
+    if (has) throw new Error("The index lock is off, so it reads the .json files, but the site has the .lock ones. Turn the lock back on in the Index Builder (Keeper).");
+    throw new Error("The index isn't on the site yet (" + url + ").");
+  }
   const text = await res.text();
   if (!locked) return JSON.parse(text);
   let pass = savedPass();
@@ -315,10 +322,13 @@ export async function feats(ctx = {}) {
 
 /* ---------- Spells ---------- */
 // Every spell on a class's list, up to a spell level
+// Every class that has a spell list, for adding a spell from any list (a feat, a magic item, a boon)
+export async function spellLists() { const sp = await spellsAll(), set = new Set(); for (const r of Object.values(sp)) for (const c of r.cls || []) set.add(c); return [...set].sort(); }
 export async function spellsFor(className, maxLevel = 9, extraIds = []) {
   const sp = await spellsAll(), k = norm(className);
   const extra = new Set(extraIds);
-  return Object.entries(sp).filter(([id, r]) => (r.cls.some(c => norm(c) === k) || extra.has(id)) && r.lv <= maxLevel)
+  const every = k === "every list";
+  return Object.entries(sp).filter(([id, r]) => (every || r.cls.some(c => norm(c) === k) || extra.has(id)) && r.lv <= maxLevel)
     .map(([id, r]) => Object.assign({ id }, r)).sort((a, b) => a.lv - b.lv || a.n.localeCompare(b.n));
 }
 // Spell as the sheet keeps it

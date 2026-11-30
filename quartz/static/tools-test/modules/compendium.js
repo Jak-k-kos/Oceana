@@ -185,12 +185,16 @@ async function spellPicker(s, casting, byHand) {
   const sheetSave = (u, label) => store.commit(Object.fromEntries(Object.entries(u).map(([k, v]) => ["sheets/" + s.id + "/" + k, v])), { label });
   let list;
   try { await IX.spellsAll(); } catch (e) { toast(e.message); return byHand(); }
+  // Their own classes first, then every other list: a feat like Magic Initiate, an item or a boon
+  // can give a spell from anywhere, so nothing here keeps a spell out
   const classes = toArr(casting).map(c => c.cls).filter(Boolean);
   if (!classes.length) classes.push(...toArr(s.classes).map(c => c.name));
+  for (const c of await IX.spellLists()) if (!classes.some(x => lc(x) === lc(c))) classes.push(c);
+  classes.push("Every list");
   const have = new Set(toArr(s.spells).map(x => IX.norm(x.name)));
   const picked = new Map();   // spell id -> the class it's learned for; kept while searching and switching class
   const { pop } = ask(`<h2>Add Spells</h2><div class="row"><select name="cls">${classes.map(c => `<option>${esc(c)}</option>`).join("")}</select>
-      <select name="lv"><option value="">Up to the castable level</option>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(l => `<option value="${l}">${l ? "Level " + l : "Cantrips"} only</option>`).join("")}</select>
+      <select name="lv"><option value="">Up to the castable level (any level from another list)</option>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(l => `<option value="${l}">${l ? "Level " + l : "Cantrips"} only</option>`).join("")}</select>
       <input type="search" name="q" placeholder="Search" style="flex:1;min-width:120px"></div>
     <div class="dlist pickl" id="spl" style="max-height:50vh;overflow:auto"></div><p class="mini" id="spCount"></p>`, async fd => {
       if (!picked.size) return;
@@ -202,13 +206,13 @@ async function spellPicker(s, casting, byHand) {
   pop.querySelector("#byHand").onclick = () => { pop.querySelector("button.cancel").click(); byHand(); };
   const draw = async () => {
     const cls = pop.querySelector("[name=cls]").value, lvSel = pop.querySelector("[name=lv]").value, q = IX.norm(pop.querySelector("[name=q]").value);
-    const max = lvSel === "" ? castable(s, cls) : 9;
+    const own = toArr(casting).some(c => lc(c.cls) === lc(cls)), max = lvSel === "" ? (own ? Math.max(castable(s, cls), 0) : 9) : 9;
     list = await IX.spellsFor(cls, max);
     if (lvSel !== "") list = list.filter(x => x.lv === +lvSel);
     if (q) list = list.filter(x => IX.norm(x.n).includes(q));
     pop.querySelector("#spl").innerHTML = list.map(r => `<div class="drow"><label class="inline"><input type="checkbox" name="sp" value="${esc(r.id)}" ${have.has(IX.norm(r.n)) ? "disabled" : picked.has(r.id) ? "checked" : ""}> <b>${esc(r.n)}</b></label> <span class="tag">${r.lv ? "Level " + r.lv : "cantrip"} ${esc(r.sch)}${r.conc ? " · concentration" : ""}${r.rit ? " · ritual" : ""}${have.has(IX.norm(r.n)) ? " · already known" : ""}</span> <a href="#" data-see="${esc(r.id)}" class="mini">read</a></div>`).join("") || `<p class="note">No spells on that list.</p>`;
     pop.querySelectorAll("[data-see]").forEach(a => a.onclick = e => { e.preventDefault(); showEntry("spell", a.dataset.see); });
-    pop.querySelectorAll("input[name=sp]").forEach(c => c.onchange = () => { if (c.checked) picked.set(c.value, cls); else picked.delete(c.value); const n = pop.querySelector("#spCount"); if (n) n.textContent = picked.size ? picked.size + " ticked" : ""; });
+    pop.querySelectorAll("input[name=sp]").forEach(c => c.onchange = () => { if (c.checked) picked.set(c.value, cls === "Every list" ? "" : cls); else picked.delete(c.value); const n = pop.querySelector("#spCount"); if (n) n.textContent = picked.size ? picked.size + " ticked" : ""; });
     fitFrame();
   };
   pop.querySelector("[name=cls]").onchange = draw; pop.querySelector("[name=lv]").onchange = draw;

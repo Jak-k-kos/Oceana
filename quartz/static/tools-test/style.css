@@ -52,6 +52,10 @@ tr.empty td{color:var(--muted);font-style:italic;text-align:center;padding:18px}
 .spoiled{color:var(--warn)}
 .tag{color:var(--muted);font-size:.88rem}
 .acts{display:flex;flex-wrap:wrap;gap:4px}
+/* in a table the cell stays a cell, or its row's line breaks under it */
+td.acts{display:table-cell;white-space:normal;vertical-align:middle}
+td.acts > *{margin:2px 4px 2px 0;vertical-align:middle}
+td.acts .tracker,td.acts label.inline{display:inline-flex}
 .log{max-height:360px;overflow:auto;font-size:.95rem}
 .log .day{font-family:"IM Fell English SC",serif;margin:10px 0 2px;color:var(--accent)}
 .log .flour{font-family:"IM Fell English",serif;font-style:italic;color:var(--muted);margin-bottom:4px}
@@ -271,3 +275,9 @@ table.actions td{vertical-align:middle}
 @media (max-width:640px){.card form .grid,.card .formgrid{grid-template-columns:auto minmax(0,1fr)}}
 /* a long word or link with no spaces wraps instead of widening the page */
 .card p,.card .ftext,.card .drow,.card .mini,.pop p,.pop .ftext{overflow-wrap:anywhere}
+/* A button that can't be used looks it, in light and dark */
+button:disabled,button[disabled]{opacity:.4;cursor:not-allowed;filter:grayscale(1)}
+/* Actions: a header row for each kind of action */
+table.attacks tr.grp th{text-align:left;font-variant:small-caps;letter-spacing:.04em;padding-top:12px;border-bottom:1px solid var(--line,rgba(127,127,127,.35));color:var(--accent,inherit)}
+table.attacks tr.grp details summary{cursor:pointer}
+.block.shape{border-left:4px solid var(--accent,#5aa)}

@@ -32,7 +32,13 @@ function makeLocal() {
     onLast(p, n, f) { const s = { p: ROOT + "/" + p, f, n }; subs.add(s); setTimeout(() => { if (subs.has(s)) f(lastN(getP(s.p), n)); }, 0); return () => subs.delete(s); },
     async get(p) { return getP(ROOT + "/" + p); },
     async set(p, v) { badKeys(v, p); setP(ROOT + "/" + p, v); persist(); },
-    async update(o) { for (const k in o) badKeys(o[k], k); for (const k in o) setP(ROOT + "/" + k, o[k]); persist(); },
+    async update(o) {
+      for (const k in o) badKeys(o[k], k);
+      // Firebase refuses one update that writes a path and something beneath it
+      const ks = Object.keys(o).map(k => k.replace(/^\/+|\/+$/g, "")).sort();
+      for (let i = 1; i < ks.length; i++) if (ks[i].startsWith(ks[i - 1] + "/")) throw new Error(`update failed: values argument contains a path /${ROOT}/${ks[i - 1]} that is ancestor of another path /${ROOT}/${ks[i]}`);
+      for (const k in o) setP(ROOT + "/" + k, o[k]); persist();
+    },
     async push(p, v) { const k = Date.now().toString(36).padStart(9, "0") + (seq++).toString(36).padStart(3, "0"); setP(ROOT + "/" + p + "/" + k, v); persist(); return k; },
     async tx(p, fn) { const cur = getP(ROOT + "/" + p); const nv = fn(cur); if (nv === undefined) return { committed: false, val: cur }; setP(ROOT + "/" + p, nv); persist(); return { committed: true, val: getP(ROOT + "/" + p) }; },
     connected(cb) { cb(true); return () => { }; },
@@ -48,6 +54,21 @@ export let AUTH = null;
 
 export async function connect() {
   if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) return false;
+  /* Firebase refuses one update that writes a path and something beneath it. Should one slip
+     through, fold the child into its parent (or drop it, when the parent is being removed). */
+  const nest = o => {
+    const out = {}, ks = Object.keys(o).filter(k => o[k] !== undefined).map(k => [k.replace(/^\/+|\/+$/g, ""), o[k]]).sort((a, b) => a[0].length - b[0].length);
+    for (const [k, v] of ks) {
+      const anc = Object.keys(out).find(a => k.startsWith(a + "/"));
+      if (!anc) { out[k] = v; continue; }
+      if (out[anc] === null || typeof out[anc] !== "object") continue;
+      out[anc] = JSON.parse(JSON.stringify(out[anc]));
+      const parts = k.slice(anc.length + 1).split("/"); let o2 = out[anc];
+      for (const p of parts.slice(0, -1)) { if (!o2[p] || typeof o2[p] !== "object") o2[p] = {}; o2 = o2[p]; }
+      if (v === null) delete o2[parts[parts.length - 1]]; else o2[parts[parts.length - 1]] = v;
+    }
+    return out;
+  };
   try {
     const V = "10.12.2";
     const app = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
@@ -61,7 +82,7 @@ export async function connect() {
       onLast(p, n, f) { return d.onValue(d.query(R(p), d.orderByKey(), d.limitToLast(n)), s => f(s.val()), e => console.error(e)); },
       get(p) { return d.get(R(p)).then(s => s.val()); },
       set(p, v) { return d.set(R(p), plain(v)); },
-      update(o) { const u = {}; for (const k in o) if (o[k] !== undefined) u[ROOT + "/" + k] = plain(o[k]); return d.update(d.ref(db), u); },
+      update(o) { const u = {}; for (const [k, v] of Object.entries(nest(o))) u[ROOT + "/" + k] = plain(v); return d.update(d.ref(db), u); },
       push(p, v) { const r = d.push(R(p)); return d.set(r, plain(v)).then(() => r.key); },
       tx(p, fn) { return d.runTransaction(R(p), c => { const r = fn(c); return r === undefined ? undefined : plain(r); }).then(r => ({ committed: r.committed, val: r.snapshot.val() })); },
       connected(cb) { return d.onValue(d.ref(db, ".info/connected"), s => cb(!!s.val())); },
