@@ -119,6 +119,10 @@ export function catalogMatch(name) {
   const alias = bazaarNameFor(name);
   const keys = [norm(alias || name), norm(name), norm(name).replace(/s$/, "")];
   for (const k of keys) { const hit = catalog().find(c => norm(c.name) === k || norm(c.name).replace(/s$/, "") === k); if (hit) return hit; }
+  // The Bazaar's own way of writing a name: "Arrows (20)", "Quiver (holds 20 arrows)", armor listed as plain "Leather"
+  const bare = x => norm(String(x || "").replace(/\s*\([^)]*\)\s*$/, "")), plainArmor = k => k.replace(/\s+armou?r$/, "");
+  for (const k of keys) { const hit = catalog().find(c => bare(c.name) === k || bare(c.name).replace(/s$/, "") === k); if (hit) return hit; }
+  for (const k of keys.map(plainArmor)) { if (!k) continue; const hit = catalog().find(c => /armou?r/i.test(c.section || c.cat || "") && (norm(c.name) === k || bare(c.name) === k)); if (hit) return hit; }
   return null;
 }
 /* Containers and what they hold, for ready ammunition. */

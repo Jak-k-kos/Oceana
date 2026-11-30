@@ -226,12 +226,15 @@ $("newStoreBtn").onclick = () => {
   }, "Lay the Stone");
 };
 const holdOutOf = s => { const h = clone(s); for (const k of ["bunks", "log", "crew", "pseq", "bunksSet"]) delete h[k]; return h; };
+/* Firebase keys can't hold "/", so a scuttled place keeps its parts as a list of path and value */
+const partsOut = o => Object.entries(o).map(([p, v]) => ({ p, v }));
+const partsIn = l => Array.isArray(l) || (l && l[0] && l[0].p) ? Object.fromEntries(Object.values(l).map(x => [x.p, x.v])) : Object.assign({}, l);
 const placePaths = id => { const ps = new Set(["places/" + id]); for (const f of registry.placeParts) for (const p of f(id)) ps.add(p); return [...ps]; };
 async function scuttle(id) {
   const parts = {}; for (const p of placePaths(id)) { const v = store.get(p); if (v != null) parts[p] = v; }
   const st = isStore(SHIPS[id]), nm = shipName(id);
   await backup("Before " + nm + (st ? " was closed" : " was scuttled"));
-  await store.raw.set("trash/" + id, { parts, name: nm, store: st, deletedAt: Date.now() });
+  await store.raw.set("trash/" + id, { parts: partsOut(parts), name: nm, store: st, deletedAt: Date.now() });
   const u = {}; for (const p in parts) u[p] = null;
   await store.commit(u, { label: st ? "closing " + nm : "scuttling " + nm, log: { kind: "place", text: st ? nm + " is shut and shuttered." : nm + " slips beneath the waves.", place: id } });
   toast(st ? nm + " is shut and shuttered." : nm + " slips beneath the waves.");
@@ -249,7 +252,7 @@ $("trashList").onclick = async e => {
   if (b.dataset.raise) {
     const id = b.dataset.raise, t = await store.raw.get("trash/" + id); if (!t) return;
     if (store.get("places/" + id)) { toast("Something of that name is already in the Register."); return; }
-    await store.commit(Object.assign({}, t.parts), { label: "raising " + (t.name || id), log: { kind: "place", text: (t.name || id) + (t.store ? " opens its doors again!" : " rises dripping from the deep!"), place: id } });
+    await store.commit(partsIn(t.parts), { label: "raising " + (t.name || id), log: { kind: "place", text: (t.name || id) + (t.store ? " opens its doors again!" : " rises dripping from the deep!"), place: id } });
     await store.raw.set("trash/" + id, null); renderTrash();
   }
   if (b.dataset.forever) { const id = b.dataset.forever; confirmBox("Gone for Good", "This place and all it held will be gone for good. There is no bringing it back after this.", "Farewell", async () => { await store.raw.set("trash/" + id, null); toast("She is gone, and the sea keeps her."); renderTrash(); }); }
@@ -2563,7 +2566,7 @@ async function importOldLedger(old) {
   await store.commit(u, { undo: false, log: { kind: "place", text: "The old Ship's Larder was brought across: " + report.join("; ") + "." } });
   if (forgot.length) { const c = (await DB.get("catalog")) || {}; c.forgot = toArr(c.forgot).concat(forgot.filter(x => !toArr(c.forgot).includes(x))); await DB.set("catalog", c); }
   // Scuttled ships and closed storehouses wait in the Keeper's Chest here too.
-  for (const id in trash) { const t = trash[id]; if (!t) continue; const c = convertOldLedger({ ships: { [id]: t.ship || { name: id } }, holds: { [id]: t.hold || {} } }); await store.raw.set("trash/old-" + id, { parts: c.u, name: (t.ship && t.ship.name) || id, store: (t.ship || {}).kind === "store", deletedAt: t.deletedAt || Date.now() }); }
+  for (const id in trash) { const t = trash[id]; if (!t) continue; const c = convertOldLedger({ ships: { [id]: t.ship || { name: id } }, holds: { [id]: t.hold || {} } }); await store.raw.set("trash/old-" + id, { parts: partsOut(c.u), name: (t.ship && t.ship.name) || id, store: (t.ship || {}).kind === "store", deletedAt: t.deletedAt || Date.now() }); }
   return report;
 }
 $("importOldBtn").onclick = () => {

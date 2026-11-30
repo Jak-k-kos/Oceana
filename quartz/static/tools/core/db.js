@@ -24,13 +24,15 @@ function makeLocal() {
   const lastN = (v, n) => { if (!v || typeof v !== "object") return v; const ks = Object.keys(v).sort().slice(-n); const r = {}; for (const k of ks) r[k] = v[k]; return r; };
   addEventListener("storage", e => { if (e.key === LOCAL_KEY) { try { tree = JSON.parse(e.newValue || "{}") || {}; } catch (x) { } fire(); } });
   let seq = 0;
+  // Refuse what Firebase refuses, so a key the live ledger won't take fails here too
+  const badKeys = (v, at) => { if (!v || typeof v !== "object") return; for (const k of Object.keys(v)) { if (k === "" || /[.#$\/\[\]]/.test(k)) throw new Error(`update failed: invalid key (${k}) in property '${at}'. Keys must be non-empty strings and can't contain ".", "#", "$", "/", "[", or "]"`); badKeys(v[k], at + "/" + k); } };
   return {
     local: true,
     on(p, f) { const s = { p: ROOT + "/" + p, f }; subs.add(s); setTimeout(() => { if (subs.has(s)) f(getP(s.p)); }, 0); return () => subs.delete(s); },
     onLast(p, n, f) { const s = { p: ROOT + "/" + p, f, n }; subs.add(s); setTimeout(() => { if (subs.has(s)) f(lastN(getP(s.p), n)); }, 0); return () => subs.delete(s); },
     async get(p) { return getP(ROOT + "/" + p); },
-    async set(p, v) { setP(ROOT + "/" + p, v); persist(); },
-    async update(o) { for (const k in o) setP(ROOT + "/" + k, o[k]); persist(); },
+    async set(p, v) { badKeys(v, p); setP(ROOT + "/" + p, v); persist(); },
+    async update(o) { for (const k in o) badKeys(o[k], k); for (const k in o) setP(ROOT + "/" + k, o[k]); persist(); },
     async push(p, v) { const k = Date.now().toString(36).padStart(9, "0") + (seq++).toString(36).padStart(3, "0"); setP(ROOT + "/" + p + "/" + k, v); persist(); return k; },
     async tx(p, fn) { const cur = getP(ROOT + "/" + p); const nv = fn(cur); if (nv === undefined) return { committed: false, val: cur }; setP(ROOT + "/" + p, nv); persist(); return { committed: true, val: getP(ROOT + "/" + p) }; },
     connected(cb) { cb(true); return () => { }; },

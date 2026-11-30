@@ -448,10 +448,10 @@ async function mountDialog(pid) {
   const arm = readArmory(text), book = readWeapons(text), st = stats(pid), pl = place(pid), size = sizeOf(pid);
   const have = toArr(st.weapons), cost = n => { const a = arm.find(x => lc(x.name) === lc(n)); return a ? a.slots : 1; };
   const used = sum(have, w => cost(w.name)), max = +st.slots || 0;
-  ask(`<h2>Mount a Weapon</h2><p class="sub">Ordered through the harbormaster, who sees it mounted. ${pl.name} has ${max ? `${max - used} of ${max} weapon slots free` : "no weapon slots written down yet"}. The bow and stern take one weapon each.</p>
+  const h0 = ask(`<h2>Mount a Weapon</h2><p class="sub">Ordered through the harbormaster, who sees it mounted. ${pl.name} has ${max ? `${max - used} of ${max} weapon slots free` : "no weapon slots written down yet"}. The bow and stern take one weapon each.</p>
     <div class="grid"><label>Weapon</label><select name="w">${arm.map((a, i) => `<option value="${i}">${esc(a.name)} (${a.slots} slot${a.slots === 1 ? "" : "s"}${a.slotNote ? ", " + esc(a.slotNote) : ""}${isNaN(a.price) ? "" : ", " + fmt(a.price) + " SH"})</option>`).join("")}</select>
       <label>Mounted on</label><select name="side"><option value="bow">The bow</option><option value="stern">The stern</option><option value="port">Port</option><option value="starboard">Starboard</option></select>
-      <label>Paid from</label>${purseSelect()}<label>Price paid (SH)</label><input type="number" name="p" min="0" placeholder="the market price"></div>`, fd => {
+      <label>Paid from</label>${purseSelect()}<label>Price paid (SH)</label><input type="number" name="p" min="0" style="min-width:9em" value="${isNaN(arm[0] && arm[0].price) ? "" : arm[0].price}" title="the market price; change it if they paid otherwise"></div>`, fd => {
     const a = arm[+fd.get("w")], side = fd.get("side"); if (!a) return;
     const onSide = have.filter(w => w.side === side && !(arm.find(x => lc(x.name) === lc(w.name)) || {}).freeOfBow);
     if (a.replacesStation && !(st.props || {}).oars) return toast(`The ${a.name} is an oar, and ${pl.name} has no oars to give it. (The Keeper can tick Oars in her stat block.)`);
@@ -470,6 +470,7 @@ async function mountDialog(pid) {
       toast(`The ${a.name} is mounted ${where}.${a.replacesStation ? " It takes the place of one Sail Station." : ""}`);
     });
   }, "Pay the harbormaster");
+  { const pop = h0.pop, p = pop.querySelector("[name=p]"); pop.querySelector("[name=w]").onchange = e => { const a = arm[+e.target.value]; p.value = a && !isNaN(a.price) ? a.price : ""; }; }
 }
 async function refitDialog(pid) {
   const text = await sitePageText(/(^|\/)sails and seas\/ship upgrades\.md$/i);
@@ -479,10 +480,10 @@ async function refitDialog(pid) {
   const fits = all.filter(u => !have.some(h => lc(h) === lc(u.name)) && !(size === "Small" && !u.small) && !isNaN(priceOf(u)));
   if (!fits.length) return toast("No upgrade on the list fits her that she hasn't already got.");
   const cats = [...new Set(fits.map(u => u.cat))];
-  ask(`<h2>Refit ${esc(pl.name)}</h2><p class="sub">A ${lc(size)} ship. She carries one Railing, one Plating and one Structural upgrade at a time; Light Mods stack, but only one paint. ${have.length ? "She has: " + esc(have.join(", ")) + "." : ""}</p>
+  const h0 = ask(`<h2>Refit ${esc(pl.name)}</h2><p class="sub">A ${lc(size)} ship. She carries one Railing, one Plating and one Structural upgrade at a time; Light Mods stack, but only one paint. ${have.length ? "She has: " + esc(have.join(", ")) + "." : ""}</p>
     <div class="grid"><label>Upgrade</label><select name="u">${cats.map(c => `<optgroup label="${esc(c)}">${fits.map((u, i) => u.cat === c ? `<option value="${i}">${esc(u.name)}, ${fmt(priceOf(u))} SH${u.per ? " per " + esc(u.per) : ""}</option>` : "").join("")}</optgroup>`).join("")}</select>
       <label>How many</label><input type="number" name="n" min="1" value="1" title="only for what is priced each, like life lines">
-      <label>Paid from</label>${purseSelect()}<label>Price paid (SH)</label><input type="number" name="p" min="0" placeholder="the market price"></div>`, fd => {
+      <label>Paid from</label>${purseSelect()}<label>Price paid (SH)</label><input type="number" name="p" min="0" style="min-width:9em" value="${priceOf(fits[0])}" title="the market price; change it if they paid otherwise"></div>`, fd => {
     const u = fits[+fd.get("u")]; if (!u) return;
     const n = u.per ? Math.max(1, parseInt(fd.get("n")) || 1) : 1;
     const price = fd.get("p") === "" ? priceOf(u) * n : +fd.get("p");
@@ -512,6 +513,7 @@ async function refitDialog(pid) {
     if (off.length) return confirmBox("Replace It?", `${esc(pl.name)} already has ${esc(off.join(", "))} there. It comes off when ${esc(u.name)} goes on.`, "Replace it", go2);
     go2();
   }, "Pay the harbormaster");
+  { const pop = h0.pop, p = pop.querySelector("[name=p]"), sel = pop.querySelector("[name=u]"), n = pop.querySelector("[name=n]"); const upd = () => { const u = fits[+sel.value]; p.value = u ? priceOf(u) * (u.per ? Math.max(1, parseInt(n.value) || 1) : 1) : ""; }; sel.onchange = upd; n.oninput = upd; }
 }
 
 /* ---------------- Her stat block (Keeper) ---------------- */

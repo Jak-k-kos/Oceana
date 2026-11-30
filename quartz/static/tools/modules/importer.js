@@ -115,7 +115,7 @@ export async function enrich(raw) {
     const baz = catalogMatch(name) || (aur ? catalogMatch(aur.n) : null), bazBase = !baz && base !== name ? catalogMatch(base) : null;
     const note = (raw.itemNotes || {})[name] || ((raw.itemCards || {})[name] || {}).text || it.note || "";
     const cardWt = ((raw.itemCards || {})[name] || {}).wt;
-    const row = { name: baz ? baz.name : parent && aur ? aur.n : name.charAt(0).toUpperCase() + name.slice(1), printed: name, qty, pick: !it.dupe, magic: !!it.magic, worn: !!it.equipped || wornNames.has(IX.norm(name)),
+    const row = { name: baz ? baz.name.replace(/\s*\(\d+\)\s*$/, "") : parent && aur ? aur.n : name.charAt(0).toUpperCase() + name.slice(1), printed: name, qty, pick: !it.dupe, magic: !!it.magic, worn: !!it.equipped || wornNames.has(IX.norm(name)),
       weight: baz && baz.wt != null ? baz.wt : aur && aur.wt != null ? +aur.wt : it.wt != null ? (it.wt / (/^Crossbow Bolt|Arrow|Bullet|Needle/i.test(name) && it.wt > 0 && qty > 1 ? qty : 1)) : cardWt != null ? cardWt : null,
       status: baz ? "bazaar" : aur ? "aurora" : bazBase ? "base" : "typed", bazaar: baz ? baz.name : bazBase ? bazBase.name : null, note, from: parent || null, stored: it.stored || null };
     if (raw.kind === "aurora" && it.wt != null && qty > 1 && row.status === "typed") row.weight = Math.round(it.wt / qty * 100) / 100;
@@ -152,8 +152,11 @@ export function importBase(sh, features, spells) {
   b.features = toArr(features).map(f => IX.norm(f.name)); b.spells = toArr(spells).map(x => IX.norm(x.name));
   return b;
 }
+/* Firebase keys can't hold "/", so the base is kept with "~" in its keys */
+const baseOut = b => Object.fromEntries(Object.entries(b).map(([k, v]) => [k.replace(/\//g, "~"), v]));
+const baseIn = b => b ? Object.fromEntries(Object.entries(b).map(([k, v]) => [k.replace(/~/g, "/"), v])) : null;
 export function diffSheet(mine, d) {
-  const rows = [], inPlay = mine.inPlay || {}, base = (mine.imported || {}).base || null;
+  const rows = [], inPlay = mine.inPlay || {}, base = baseIn((mine.imported || {}).base);
   const add = (path, label, a, b, played) => {
     if (same(a, b)) return;
     const moved = base && path in base && !same(base[path] == null ? "" : base[path], a == null ? "" : a);
@@ -220,7 +223,7 @@ const STATUS = { bazaar: "the Bazaar", aurora: "Aurora's list", typed: "as print
 function listsHtml(d) {
   const feat = d.features.map((f, i) => `<div class="drow"><label class="inline"><input type="checkbox" data-pf="${i}" ${f.pick ? "checked" : ""}> <b>${esc(f.name)}</b></label> <span class="tag">${esc(f.group)}${f.max ? ` · ${f.max} uses, ${f.refresh === "short" ? "short rest (dawn)" : "long rest"}${f.worked ? " (worked out)" : ""}` : ""}${f.src ? " · in the index" : ""}${f.r2024 ? ` · <span class="warn">2024 rules</span>` : ""}</span>${f.text ? `<div class="mini ftext">${esc(f.text.slice(0, 260))}${f.text.length > 260 ? "..." : ""}</div>` : ""}</div>`).join("");
   const sp = d.spells.map((s, i) => `<div class="drow"><label class="inline"><input type="checkbox" data-ps="${i}" ${s.pick ? "checked" : ""}> <b>${esc(s.name)}</b></label> <span class="tag">${s.levelUnknown ? `<span class="warn">level unknown</span>` : s.level ? "level " + s.level : "cantrip"} · ${esc(s.cls || "")}${s.matched ? " · from the index" : " · from the card"}</span></div>`).join("");
-  const it = d.items.map((t, i) => `<div class="drow"><label class="inline"><input type="checkbox" data-pi="${i}" ${t.pick ? "checked" : ""}> <input type="number" data-pq="${i}" value="${t.qty}" min="1" style="width:64px"> <b>${esc(t.name)}</b></label> <span class="tag">${t.status === "typed" ? `<span class="warn">not found in the Bazaar or Aurora</span>` : "from " + STATUS[t.status]}${lc(t.printed) !== lc(t.name) ? ` (printed "${esc(t.printed)}")` : ""}${t.from ? " · from " + esc(t.from) : ""}${t.worn ? " · worn" : ""}${t.magic ? " · magic" : ""}${t.twice ? " · listed twice on the sheet" : ""}</span>
+  const it = d.items.map((t, i) => `<div class="drow"><label class="inline"><input type="checkbox" data-pi="${i}" ${t.pick ? "checked" : ""}> <input type="number" data-pq="${i}" value="${t.qty}" min="1" style="width:64px"> <b>${esc(t.name)}</b></label> <span class="tag">${t.status === "typed" ? `<span class="warn">${/\bpack$/i.test(t.name) && !t.from ? "a pack: it opens into its contents once the Rules Index is built" : "not found in the Bazaar or Aurora"}</span>` : "from " + STATUS[t.status]}${lc(t.printed) !== lc(t.name) ? ` (printed "${esc(t.printed)}")` : ""}${t.from ? " · from " + esc(t.from) : ""}${t.worn ? " · worn" : ""}${t.magic ? " · magic" : ""}${t.twice ? " · listed twice on the sheet" : ""}</span>
 </div>`).join("");
   const at = d.attacks.map((a, i) => `<div class="drow"><label class="inline"><input type="checkbox" data-pa="${i}" ${a.pick ? "checked" : ""}> <b>${esc(a.name)}</b> ${esc(a.hit || "")} ${esc(a.damage || "")}</label>${a.pick ? "" : ` <span class="tag">the sheet works this one out from the weapon itself</span>`}</div>`).join("");
   return { feat, sp, it, at };
@@ -296,7 +299,7 @@ async function saveNew(id, sh, d) {
   sh.features = d.features.filter(f => f.pick).map(clip);
   sh.spells = d.spells.filter(s => s.pick).map(clip);
   sh.attacks = d.attacks.filter(a => a.pick).map(a => ({ name: a.name, hit: a.hit, damage: a.damage, note: a.note }));
-  sh.insp = 0; sh.imported = { file: IMP.file, kind: d.kind, date: store.get("meta/date") || null, base: importBase(sh, sh.features, sh.spells) };
+  sh.insp = 0; sh.imported = { file: IMP.file, kind: d.kind, date: store.get("meta/date") || null, base: baseOut(importBase(sh, sh.features, sh.spells)) };
   const u = { ["sheets/" + id]: sh };
   Object.assign(u, itemUpdates("pc:" + id, d.items.filter(i => i.pick)));
   await store.commit(u, { label: "bringing in " + sh.name });
@@ -390,7 +393,7 @@ function reviewUpdate(el, mine) {
     });
     u[base + "features"] = feats.filter(x => !drop.features.has(x));
     u[base + "spells"] = spells.filter(x => !drop.spells.has(x));
-    u[base + "imported"] = { file: IMP.file, kind: d.kind, date: store.get("meta/date") || null, base: importBase(d.sheet, d.features, d.spells) };
+    u[base + "imported"] = { file: IMP.file, kind: d.kind, date: store.get("meta/date") || null, base: baseOut(importBase(d.sheet, d.features, d.spells)) };
     const picked = []; f.querySelectorAll("[data-ni]").forEach(c => { if (c.checked) picked.push(d.items[+c.dataset.ni]); });
     Object.assign(u, itemUpdates("pc:" + mine.id, picked, itemsAt("pc:" + mine.id)));
     await store.commit(u, { label: "updating " + mine.name + " from a PDF" });
