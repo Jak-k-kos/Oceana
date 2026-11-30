@@ -10,7 +10,7 @@ import { readPdf } from "./import/pdftext.js";
 import { readAurora, isAurora } from "./import/read-aurora.js";
 import { readForm, isFormSheet } from "./import/read-form.js";
 import * as IX from "./index/index.js";
-import { loadCatalog, catalogMatch, CONTAINERS, ammoKind, itemsAt } from "./inventory.js";
+import { loadCatalog, catalogMatch, CONTAINERS, ammoKind, itemsAt, contsFor, SPARE_NAMES } from "./inventory.js";
 import { sheetOf, ABIL, ABIL_NAME, SKILLS } from "./sheet.js";
 
 const FEATURE_TYPES = ["Class Feature", "Archetype Feature", "Racial Trait", "Feat", "Feat Feature", "Background Feature", "Sub Race"];
@@ -105,18 +105,19 @@ export async function enrich(raw) {
   const wornNames = new Set(toArr(raw.attacks).map(a => IX.norm(a.name)));
   const addItem = async (it, parent) => {
     const name = it.name, qty = +it.qty || 1;
-    const aur = core ? await tryIndex(() => IX.findItem(name), null) : null;
+    const base = String(name).replace(/\s*\+\d+\s*$/, "").replace(/^\+\d+\s+/, "").trim(); // a magic weapon weighs what the plain one does
+    const aur = core ? (await tryIndex(() => IX.findItem(name), null)) || (base !== name ? await tryIndex(() => IX.findItem(base), null) : null) : null;
     if (aur && aur.pack && !parent) {
       const all = await tryIndex(() => IX.itemsAll(), {});
       for (const [pid, n] of aur.pack) { const r = all[pid]; if (r) await addItem({ name: r.n, qty: n * qty }, aur.n); }
       return;
     }
-    const baz = catalogMatch(name) || (aur ? catalogMatch(aur.n) : null);
+    const baz = catalogMatch(name) || (aur ? catalogMatch(aur.n) : null), bazBase = !baz && base !== name ? catalogMatch(base) : null;
     const note = (raw.itemNotes || {})[name] || ((raw.itemCards || {})[name] || {}).text || it.note || "";
     const cardWt = ((raw.itemCards || {})[name] || {}).wt;
     const row = { name: baz ? baz.name : parent && aur ? aur.n : name.charAt(0).toUpperCase() + name.slice(1), printed: name, qty, pick: !it.dupe, magic: !!it.magic, worn: !!it.equipped || wornNames.has(IX.norm(name)),
       weight: baz && baz.wt != null ? baz.wt : aur && aur.wt != null ? +aur.wt : it.wt != null ? (it.wt / (/^Crossbow Bolt|Arrow|Bullet|Needle/i.test(name) && it.wt > 0 && qty > 1 ? qty : 1)) : cardWt != null ? cardWt : null,
-      status: baz ? "bazaar" : aur ? "aurora" : "typed", bazaar: baz ? baz.name : null, note, from: parent || null, stored: it.stored || null };
+      status: baz ? "bazaar" : aur ? "aurora" : bazBase ? "base" : "typed", bazaar: baz ? baz.name : bazBase ? bazBase.name : null, note, from: parent || null, stored: it.stored || null };
     if (raw.kind === "aurora" && it.wt != null && qty > 1 && row.status === "typed") row.weight = Math.round(it.wt / qty * 100) / 100;
     items.push(row);
   };
@@ -215,12 +216,12 @@ function importPage(arg, el) {
   return reviewNew(el);
 }
 
-const STATUS = { bazaar: "the Bazaar", aurora: "Aurora's list", typed: "as printed" };
+const STATUS = { bazaar: "the Bazaar", aurora: "Aurora's list", typed: "as printed" , base: "the Bazaar, as the plain weapon" };
 function listsHtml(d) {
   const feat = d.features.map((f, i) => `<div class="drow"><label class="inline"><input type="checkbox" data-pf="${i}" ${f.pick ? "checked" : ""}> <b>${esc(f.name)}</b></label> <span class="tag">${esc(f.group)}${f.max ? ` · ${f.max} uses, ${f.refresh === "short" ? "short rest (dawn)" : "long rest"}${f.worked ? " (worked out)" : ""}` : ""}${f.src ? " · in the index" : ""}${f.r2024 ? ` · <span class="warn">2024 rules</span>` : ""}</span>${f.text ? `<div class="mini ftext">${esc(f.text.slice(0, 260))}${f.text.length > 260 ? "..." : ""}</div>` : ""}</div>`).join("");
   const sp = d.spells.map((s, i) => `<div class="drow"><label class="inline"><input type="checkbox" data-ps="${i}" ${s.pick ? "checked" : ""}> <b>${esc(s.name)}</b></label> <span class="tag">${s.levelUnknown ? `<span class="warn">level unknown</span>` : s.level ? "level " + s.level : "cantrip"} · ${esc(s.cls || "")}${s.matched ? " · from the index" : " · from the card"}</span></div>`).join("");
   const it = d.items.map((t, i) => `<div class="drow"><label class="inline"><input type="checkbox" data-pi="${i}" ${t.pick ? "checked" : ""}> <input type="number" data-pq="${i}" value="${t.qty}" min="1" style="width:64px"> <b>${esc(t.name)}</b></label> <span class="tag">${t.status === "typed" ? `<span class="warn">not found in the Bazaar or Aurora</span>` : "from " + STATUS[t.status]}${lc(t.printed) !== lc(t.name) ? ` (printed "${esc(t.printed)}")` : ""}${t.from ? " · from " + esc(t.from) : ""}${t.worn ? " · worn" : ""}${t.magic ? " · magic" : ""}${t.twice ? " · listed twice on the sheet" : ""}</span>
-    <label class="inline mini">weight each <input type="number" data-pw="${i}" value="${t.weight != null ? t.weight : ""}" step="0.01" min="0" style="width:70px"> lb</label></div>`).join("");
+</div>`).join("");
   const at = d.attacks.map((a, i) => `<div class="drow"><label class="inline"><input type="checkbox" data-pa="${i}" ${a.pick ? "checked" : ""}> <b>${esc(a.name)}</b> ${esc(a.hit || "")} ${esc(a.damage || "")}</label>${a.pick ? "" : ` <span class="tag">the sheet works this one out from the weapon itself</span>`}</div>`).join("");
   return { feat, sp, it, at };
 }
@@ -229,7 +230,6 @@ function pickLists(d, root) {
   root.querySelectorAll("[data-ps]").forEach(c => d.spells[+c.dataset.ps].pick = c.checked);
   root.querySelectorAll("[data-pi]").forEach(c => d.items[+c.dataset.pi].pick = c.checked);
   root.querySelectorAll("[data-pq]").forEach(c => d.items[+c.dataset.pq].qty = Math.max(1, parseInt(c.value) || 1));
-  root.querySelectorAll("[data-pw]").forEach(c => { const v = parseFloat(c.value); d.items[+c.dataset.pw].weight = isNaN(v) ? null : v; });
   root.querySelectorAll("[data-pa]").forEach(c => d.attacks[+c.dataset.pa].pick = c.checked);
 }
 
@@ -310,22 +310,23 @@ export function itemUpdates(at, list, existing = []) {
     const kind = ammoKind(it.name), cont = CONTAINERS.find(c => c.re.test(it.name));
     if (kind && !cont && !it.magic) { ammo.push([kind, it.qty, it]); continue; }
     const id = uid("i");
-    u["items/" + id] = { name: it.name, qty: it.qty, weight: it.weight != null ? it.weight : 0, at, loc: it.stored ? "sea chest aboard" : it.from ? "backpack" : "carried", worn: !!it.worn, magic: !!it.magic, notes: it.note || "", bazaar: it.bazaar || null, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0 };
+    const bz = catalogMatch(it.bazaar || it.name), chg = (String((bz || {}).note || "").match(/(\d+)\s+(uses|charges)\b/i) || [])[1];
+    u["items/" + id] = { chargesMax: chg ? +chg : null, charges: chg ? +chg : null, name: it.name, qty: it.qty, at, loc: it.stored ? "sea chest aboard" : it.from ? "backpack" : "carried", worn: !!it.worn, magic: !!it.magic, notes: it.note || "", bazaar: it.bazaar || null, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0 };
     if (cont) conts.push(Object.assign({ id }, u["items/" + id]));
   }
   for (const [kind, n0] of ammo) {
     let n = n0;
-    for (const c of conts.filter(c => c.holds === kind)) {
+    for (const c of contsFor(conts.map(c => u["items/" + c.id] ? Object.assign({ id: c.id }, u["items/" + c.id]) : c), kind)) {
       const key = "items/" + c.id + "/ready", path = "items/" + c.id;
       const now = u[path] ? u[path].ready : (u[key] != null ? u[key] : c.ready || 0);
       const put = Math.min((c.cap || 20) - now, n); if (put <= 0) continue;
-      if (u[path]) u[path].ready = now + put; else u[key] = now + put;
+      if (u[path]) { u[path].ready = now + put; if (u[path].holds === "gun") u[path].load = kind; } else { u[key] = now + put; if (c.holds === "gun" || c.holds === "ball") u["items/" + c.id + "/load"] = kind; }
       n -= put;
     }
     if (n > 0) {
-      const names = { arrow: "Arrows (spare)", bolt: "Crossbow bolts (spare)", ball: "Balls and powder (spare)", needle: "Blowgun needles (spare)", sling: "Sling bullets (spare)" };
+      const names = SPARE_NAMES;
       const ex = Object.entries(u).find(([k, v]) => v && v.spare === kind);
-      if (ex) ex[1].qty += n; else u["items/" + uid("i")] = { name: names[kind], qty: n, at, loc: "backpack", spare: kind, weight: 0.05 };
+      if (ex) ex[1].qty += n; else u["items/" + uid("i")] = { name: names[kind], qty: n, at, loc: "backpack", spare: kind };
     }
   }
   return u;

@@ -11,7 +11,10 @@ draft: false
 - [[#Thrown Gear]]
 - [[#Services]]
 
-Blades, guns, armor and the nasty little things sailors throw at each other across a deck. Market prices in shells (SH). What you actually pay is down to haggling, and prices run higher or lower from island to island.
+Cutlasses hang in racks along the walls, their edges oiled against the salt. Behind the counter, under lock and a watchful eye, rest the pistols and muskets that cost more than most sailors earn in a year. The smell of gun oil and powder never quite leaves the place. Here are blades, guns and armor, and the nasty little things sailors throw at each other across a deck. On a sea where the law is a long way off and the pirates are not, few crews sail without visiting.
+
+- **Prices:** Every price here is a market price in shells (SH). What you actually pay comes down to haggling, and prices run higher or lower from island to island. See [[Shops, Shells And Survival/The Bazaar/index#Market Prices and Haggling|Haggling]].
+- **Selling:** Merchants buy for less than they sell, since the difference is how they make their living. Expect to be offered less than the prices listed here. Used gear usually fetches about half its price. See [[Shops, Shells And Survival/The Bazaar/index#Selling|Selling]].
 
 # Weapons
 ## Simple Melee
@@ -130,8 +133,13 @@ A gunsmith can fit a gun with one mod. Every mod is permanent.
 | Sling bullets (20) | 4 SH |
 | Balls and powder (20) | 190 SH |
 | Scattershot and powder (20) | 190 SH |
+| Quiver (holds 20 arrows) | 95 SH |
+| Bolt case (holds 20 bolts) | 95 SH |
+| Shot bag and powder horn | 190 SH |
 
-Rounds for ship weapons are sold at [[Ship Supplies#Ammunition|Ship Supplies]].
+**Shot bag and powder horn.** A leather bag for balls or scattershot and a stoppered horn of powder, worn together on a baldric. Holds 20 rounds of either balls or scattershot (only one type at a time). The horn's waxed stopper keeps the powder dry in rain and spray. Characters are allowed to equip up to two at a time.
+
+Rounds for ship weapons are sold at [[Ship Supplies#Ammunition|Ship Supplies]]. Guns for a ship's deck are bought through the harbormaster. See [[Ship Weapons]].
 
 # Armor
 | Armor | Price | AC | Strength | Stealth | Swimming | Don | Doff |
@@ -168,13 +176,17 @@ Thrown gear lands at a point within range. Throwing it past its normal range tak
 | Smoke pot | 280 SH | 20/60 | A 10-foot-radius cloud heavily obscures the area for 1 minute. A medium wind clears it in 4 rounds, a heavy wind in 1 round. |
 | Fire pot | 950 SH | 20/60 | Each creature within 5 feet makes a DC 12 Dexterity save, taking 1d6 fire damage on a failure. A wooden ship it lands on catches fire at 1d6. |
 | Grenado | 1,450 SH | 30/90 | A small clay or iron ball of powder with a short fuse. Each creature within 5 feet makes a DC 12 Dexterity save, taking 2d6 bludgeoning damage on a failure or half as much on a success. |
+| Acid (vial) | 2,400 SH | 20 | Make a ranged attack against a creature or object, or splash a creature within 5 feet. On a hit, it takes 2d6 acid damage. |
+| Blasting charge | 2,400 SH | 20/60 | Black powder sealed in a tarred canister with a long fuse, made for mines and demolition. Each creature within 5 feet makes a DC 12 Dexterity save, taking 3d6 bludgeoning damage on a failure or half as much on a success. See below. |
 | Alchemist's fire | 4,800 SH | 20/60 | Make a ranged attack against a creature or object. On a hit, the target takes 1d4 fire damage at the start of each of its turns. A creature can end this with an action and a DC 10 Dexterity check to put out the flames. |
 | Powder bomb | 14,000 SH | 20/60 | Each creature within 20 feet makes a DC 15 Dexterity save, taking 5d6 bludgeoning damage on a failure or half as much on a success. |
+
+**Blasting charge.** Charges can be bound together to go off at once. Each extra charge adds 1d6 damage (to a maximum of 10d6) and 5 feet to the radius (to a maximum of 20 feet). The fuse can be cut to burn for 1 to 6 rounds instead of going off on impact; roll initiative for the charge, and it explodes on its turn once the rounds have passed.
 
 See [[Damage and Repair#Fire|Ship fires]] for how fires spread and are put out aboard ship.
 
 # Services
-| Service | Price | Effect |
-| --- | --- | --- |
-| Armor refitting | 1/4 of the armor's price | Resizes a suit of armor for a new wearer. Takes 1 day. |
-| Selling used gear | - | Shops buy weapons and armor for half their price. |
+| Service | Price | Effect | Tags |
+| --- | --- | --- | --- |
+| Armor refitting | 1/4 of the armor's price | Resizes a suit of armor for a new wearer. Takes 1 day. | |
+| Cecaelia ink tattoo | 480 SH | Tattooed in the ink of a cecaelia, which sailors say fades only at death. | Controversial |

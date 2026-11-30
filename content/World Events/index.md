@@ -3,6 +3,11 @@ title: World Events
 draft:
 hideFolderContent:
 ---
+# World Events
+The world is older than its waters. Before the flood there were golden ages and fallen empires, gods who walked and gods who died, and the long ruin of the [[Arcanus Collapse]]. Since then the sea has kept its own count of days. [[Ellehwin]], [[Ostin]] and [[Winstra]] wheel across the sky, every island keeps its feasts and vigils, and the survivors write history slowly in the margins of a drowned world.
+
+Here lies the record of it all: the [[Calendar]] that marks the season, the holidays and moon nights the islands keep, and the Ages of the world and the great events that shaped them.
+
 # [[Calendar]]
 # [[The Ages of the World]]
 # [[World Events/Holidays/index|Holidays]]

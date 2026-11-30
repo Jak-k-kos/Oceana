@@ -281,6 +281,8 @@ Undone: {what}
 {from} gave {amount} to {to}.
 [inv.added: item, who]
 {item} added to {who}.
+[inv.used: who, item]
+{who} uses {item}.
 [inv.dropped: who, items]
 {who} dropped {items}.
 [inv.given: who, items, to]
@@ -705,3 +707,11 @@ A doctor tends {name} at {place}, for {fee}.
 [sheet.cured: name, disease]
 {name} is cured of {disease}.
 The fever breaks, and {name} is free of {disease}.
+
+; ---------------- Harvesting (approved) ----------------
+[harvest.done: who, creature, parts]
+{who} works over the {creature} with skinner's knives and comes away with {parts}.
+[harvest.failed: who, creature]
+{who} botches the {creature}: every part is ruined, and half the meat goes to the gulls.
+[harvest.meat: rations, meat, creature, place]
+{rations} rations of {meat} from the {creature} go down into {place}'s hold.

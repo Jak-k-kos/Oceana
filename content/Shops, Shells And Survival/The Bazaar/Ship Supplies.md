@@ -8,9 +8,14 @@ draft: false
 - [[#Fuel]]
 - [[#Signals]]
 
-Shot, powder and the stores that keep a ship fighting and afloat. Market prices in shells (SH). What you actually pay is down to haggling, and prices run higher or lower from island to island.
+Down by the waterline, where the warehouses crowd the quay, the chandlers keep their stores: cannonballs stacked in neat pyramids, coils of cordage thick as a man's arm, barrels of pitch and sacks of kelp charcoal piled to the rafters. It's a sooty, unlovely trade, and no ship leaves harbor without it. Shot and powder, repair stores and fuel are what keep a ship fighting and afloat long after the land has fallen out of sight.
 
-Loose supplies don't count toward Tonnage until they add up to a full cargo unit. Every cargo unit takes up 1/5 ton of a ship's Tonnage.
+The guns these rounds feed are in [[Ship Weapons]], and the refits that keep a hull fighting are in [[Ship Upgrades]]. Both are bought through the harbormaster.
+
+- **Prices:** Every price here is a market price in shells (SH). What you actually pay comes down to haggling, and prices run higher or lower from island to island. See [[Shops, Shells And Survival/The Bazaar/index#Market Prices and Haggling|Haggling]].
+- **Selling:** Merchants buy for less than they sell, since the difference is how they make their living. Expect to be offered less than the prices listed here. Used gear usually fetches about half its price. See [[Shops, Shells And Survival/The Bazaar/index#Selling|Selling]].
+- **Cargo:** Single is one loose unit, and Cargo is one cargo unit. Every cargo unit takes up 1/5 ton of a ship's Tonnage (5 per ton). Loose goods don't count toward Tonnage until they add up to a full cargo unit. Anything sold one at a time takes no room unless its Tags give a Weight.
+- **Tags:** Tags tell [[The Ships Larder|the Ship's Larder]] about anything special. Most rows have none.
 
 # Ammunition
 Each round includes its powder charge. See [[Ship Weapons]] for what each round does. The cannon and long gun fire the same rounds. A grappling hook can be hauled back aboard after a fight unless its chain was broken, a harpoon can often be cut from whatever it struck, and a boarding plank can be drawn back aboard once the fighting is done. Signal flares are fired from a signal hand cannon (see [[#Signals]]).
@@ -53,6 +58,7 @@ Each round includes its powder charge. See [[Ship Weapons]] for what each round 
 | Heavy cordage | Coil (100 ft) | 140 SH | 10 coils | 1,260 SH | |
 | Spare anchor | 1 | 950 SH | - | - | Weight: 1/5 ton |
 | Fire sand | Bucket | 95 SH | - | - | |
+| Triton-blood figurehead paint | Pot | 1,450 SH | - | - | Controversial |
 
 **Repair stores.** Timber, pitch, oakum, nails and cordage, bundled for field repairs. Each Hull Die spent with the [[Damage and Repair#Repairing Damage|Repair]] action uses up 1 unit of repair stores. Without them, you can't make field repairs.
 
@@ -61,6 +67,8 @@ Each round includes its powder charge. See [[Ship Weapons]] for what each round 
 A unit of repair stores is roughly a bucket of pitch, a bundle of oakum, a couple of planks, and some nails and cordage. The materials themselves are sold as [[Raw Goods#Timber and Shipbuilding|Raw Goods]]. A spare anchor takes up 1/5 ton on its own.
 
 **Fire sand.** A bucket of sand. When a crew member fights a fire with it, they reduce the fire by 2d6 instead of 1d6, or 3d6 with [[Ship Upgrades#Fire Troughs\|Fire Troughs]]. One use.
+
+**Triton-blood figurehead paint.** Paint mixed with the blood of a triton, enough for one figurehead. Sailors say a ship painted with it always knows its way home.
 
 # Fuel
 | Item | Single | Price | Cargo (1/5 ton) | Cargo Price | Tags |

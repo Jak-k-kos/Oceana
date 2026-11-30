@@ -168,3 +168,26 @@ async function upgrade(data) {
   await store.commit(u, { undo: false });
 }
 export { ROOT };
+
+/* Anything that fails without being caught is said out loud, so a refused save is never silent.
+   A refusal by the ledger's rules says which corner refused it. */
+let lastFail = 0;
+function sayFailure(err) {
+  const msg = String((err && (err.message || err.code)) || err || "");
+  if (!msg || Date.now() - lastFail < 1500) return; lastFail = Date.now();
+  const denied = /permission[_ ]denied/i.test(msg);
+  tell(denied ? "The Ledger Refused That" : "Something Went Wrong", `<p class="sub">${denied
+    ? "Firebase's rules turned that save away, so nothing was kept. Check that the tools' rules (the \"tools\" block) are published in the Firebase console, then sign in again as the Keeper if you were."
+    : "That didn't finish, so it may not have been kept."}</p><p class="mini">${esc(msg)}</p>`);
+}
+window.addEventListener("unhandledrejection", e => { console.error(e.reason); sayFailure(e.reason); });
+window.addEventListener("error", e => { if (e.error) sayFailure(e.error); });
+/* A box the browser won't accept stops a form without a word if it sits out of sight:
+   bring it into view and say which one. */
+document.addEventListener("invalid", e => {
+  const el = e.target; if (!el || !el.scrollIntoView) return;
+  if (Date.now() - lastFail < 800) return; lastFail = Date.now();
+  el.scrollIntoView({ block: "center" });
+  const lab = (el.closest("label") || {}).textContent || el.name || "a box";
+  toast(`Check ${String(lab).trim().slice(0, 60)}: ${el.validationMessage}`);
+}, true);

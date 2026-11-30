@@ -12,6 +12,8 @@ Back to [[Sails and Seas/Ship Rules/index|Ship Rules]]
 - [[#Other Actions]]
 - [[#Crew Bonus (Variant Rule)|Crew Bonus (Variant)]]
 
+When the enemy is still a sail on the horizon, battles are won with rope and sweat. While the guns wait, the crew hauls on the lines, the helmsman fights the wheel, the gunners ram home powder and shot, and the captain bellows the orders that tie it all together. Every hand aboard has work to do, and how well they do it decides what the ship can do when her turn comes.
+
 The Character Phase works like a normal round of combat. On your turn you can move, attack, cast spells and do anything else you normally could. Enemies will often be out of range, though, so most of the time you'll want to spend your action on a **Crew Action** instead. The phase ends when everyone has taken a turn, and then the [[Ship Phase]] begins.
 
 # Crew Actions

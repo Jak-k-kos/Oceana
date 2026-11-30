@@ -1,3 +1,7 @@
+---
+title: Ship Upgrades
+draft: false
+---
 * [[#Railing|Railing Upgrades]]
 * [[#Plating|Plating Upgrades]]
 * [[#Structural|Structural Upgrades]]
@@ -5,6 +9,8 @@
 
 # Ship Upgrades
 ***
+No two ships leave the dry dock the same. One captain lines her rails with boarding nets and iron spikes. Another strips out half his hold for more guns, and a third paints her hull the grey of sea fog and slips away from every fight. A hull is a living thing to those who sail her, and like any living thing it can be made stronger, faster, or more cunning than it was born. These are the refits the shipwrights of Oceana know, from a coat of paint to a second deck of guns.
+
 ***
 some upgrades cannot be placed on small ships. please contact your local harbor master for details on upgrading your ship. market price may or may not reflect the price given by your local harbor masters. for arcane upgrades please visit your nearest mage tower so they may tell you no themselves. terms and conditions apply
 

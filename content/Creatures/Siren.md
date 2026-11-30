@@ -114,3 +114,16 @@ Sirens do not hunt alone. They gather in choirs, and each choir is led by a chor
 - **Drag Under.** She swims up to 20 feet straight down, dragging a creature she's grappling with her. A creature that can't breathe water begins to drown.
 - **Keep Singing.** She keeps her Luring Song going.
 - **Dive.** While in water, she swims up to half her swim speed without provoking opportunity attacks.
+
+# Harvest
+**Medium creature.** Harvest DC 15, 45 minutes. See [[House Rules#Harvesting|Harvesting]].
+
+| Part | Yield | Price |
+| --- | --- | --- |
+| Siren teeth *(Controversial)* | 1 set | 95 SH |
+| Siren claws, bone *(Controversial)* | 1 set (most sirens) | 190 SH |
+| Siren claws, rustless *(Controversial)* | 1 set (the strongest voices) | 2,400 SH |
+| Siren hair *(Controversial)* | 1 | 480 SH |
+| Siren tongue *(Controversial)* | 1 | 950 SH |
+
+Every part of a siren is Controversial. Ballad singers buy the tongue, hoping for her voice, and fiddlers restring their instruments with her hair.

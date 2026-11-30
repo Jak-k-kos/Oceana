@@ -132,12 +132,24 @@ function shipFields(s,withName){
     <label>Cold Hold</label><label class="inline"><input type="checkbox" name="cold" ${s.cold?"checked":""}> Installed, keeping 1/5 of her Tonnage cold</label>
   </div>`;
 }
+// Her type's own note on the site, read once: crew, passengers and the whole stat block come with it.
+const TYPE_STATS={};
 function wireTypeFill(){
   const sel=dform.querySelector("select[name=type]");if(!sel)return;
-  sel.onchange=()=>{const t=SHIP_TYPES[sel.value];if(!t)return;
-    dform.querySelector("input[name=tons]").value=t.tons;
-    dform.querySelector("input[name=fuel]").checked=t.fuel;
-    dform.querySelector("select[name=size]").value=t.size;};
+  const form=dform;
+  form.querySelectorAll("input[name=minCrew],input[name=maxCrew],input[name=passengers]").forEach(i=>i.addEventListener("input",()=>{delete i.dataset.auto;}));
+  sel.onchange=async()=>{const t=SHIP_TYPES[sel.value];if(!t)return;
+    form.querySelector("input[name=tons]").value=t.tons;
+    form.querySelector("input[name=fuel]").checked=t.fuel;
+    form.querySelector("select[name=size]").value=t.size;
+    if(!form.querySelector("input[name=maxCrew]"))return;
+    try{
+      const S2=await import("./ship.js");
+      if(!TYPE_STATS[t.name]){const txt=await S2.shipTypeNote(t.name);if(txt)TYPE_STATS[t.name]=S2.readShipNote(txt);}
+      const st=TYPE_STATS[t.name];if(!st){toast(`The ${t.name}'s note couldn't be read from the site, so her crew and passengers are yours to fill in.`);return;}
+      for(const [k,v] of [["minCrew",st.minCrew],["maxCrew",st.maxCrew],["passengers",st.passengers]]){const i=form.querySelector(`input[name=${k}]`);if(i&&v!=null&&(i.value===""||i.dataset.auto==="1")){i.value=v;i.dataset.auto="1";}}
+    }catch(e){console.error(e);}
+  };
 }
 function readShip(fd){
   const tv=String(fd.get("tons")||"").trim();
@@ -187,10 +199,15 @@ $("shipList").onclick = onRegisterClick;
 $("storeList").onclick = onRegisterClick;
 $("newShipBtn").onclick = () => {
   ask(`<h2>Christen a New Ship</h2><p class="sub">Name her, tell the Register what she can carry, and break the bottle on her bow.</p>${shipFields({}, true)}
-    <div class="grid"><label>Most crew</label><input type="number" name="maxCrew" min="0" placeholder="from her notes"><label>Test ship</label><label class="inline"><input type="checkbox" name="test"> A ship for testing; her papers lie open to all</label></div>`, async fd => {
+    <div class="grid"><label>Fewest crew to sail</label><input type="number" name="minCrew" min="0" placeholder="from her type"><label>Most crew</label><input type="number" name="maxCrew" min="0" placeholder="from her type"><label>Passengers</label><input type="number" name="passengers" min="0" placeholder="all aboard, crew included"><label>Test ship</label><label class="inline"><input type="checkbox" name="test"> A ship for testing; her papers lie open to all</label></div>`, async fd => {
     const name = String(fd.get("name") || "").trim(); if (!name) { toast("A ship must have a name."); return; }
     if (!isKeeper()) { snark("papers"); return; }
-    const s = Object.assign({ name, kind: "ship", created: Date.now(), order: Date.now(), test: !!fd.get("test"), maxCrew: parseInt(fd.get("maxCrew")) || 0 }, readShip(fd));
+    const tsel = SHIP_TYPES[fd.get("type")], st = Object.assign({}, (tsel && TYPE_STATS[tsel.name]) || {});
+    const n = k => { const v = parseInt(fd.get(k)); return isNaN(v) ? null : v; };
+    if (n("minCrew") != null) st.minCrew = n("minCrew");
+    delete st.maxCrew; delete st.passengers;
+    const s = Object.assign({ name, kind: "ship", created: Date.now(), order: Date.now(), test: !!fd.get("test"), maxCrew: n("maxCrew") || 0, passengers: n("passengers") || null }, readShip(fd),
+      tsel ? { type: tsel.name } : {}, Object.keys(st).length ? { stats: st } : {}, st.hullMax ? { hull: st.hullMax } : {});
     const id = "s" + Date.now().toString(36);
     await store.commit({ ["places/" + id]: s, ["holds/" + id]: holdOutOf(fresh()) }, { label: "christening " + name, log: { kind: "place", text: name + " is christened and entered in the Register.", place: id } });
     toast(name + " is christened!"); appGo("hold", id);
@@ -1348,6 +1365,7 @@ function fillItem(){
   }else{
     note=`${it.name}: `+(it.solo?(it.f?`takes ${tonsText(it.f)} ton of the hold on its own.`:`takes no room worth counting.`):`${amt(it,it.per)} to a ${lc(it.cargo||"cargo unit")} of ${tonsText(it.f||0)} ton.`)+(it.useMult?` Bought by the load, ${it.useMult} uses to a load.`:"")+(it.retrieve?" Can be hauled back after firing.":"");
   }
+  if(it.controversial)note+=" Controversial: it sells in most ports, but not all, and not to everyone.";
   $("itemNote").textContent=note;
 }
 catSel.onchange=()=>fillItems(false);
@@ -1897,6 +1915,7 @@ function readTags(t,def,problem){
     let m;
     if((m=raw.match(/^weight\s*:\s*(.+)$/i))){const f=tonsToFifths(m[1]);if(isNaN(f))problem(`the weight "${m[1]}" could not be read`);else def.f=f;}
     else if(/^retrievable$/i.test(raw))def.retrieve=true;
+    else if(/^controversial$/i.test(raw))def.controversial=true;
     else if((m=raw.match(/^loads\s*:\s*(\d+)$/i)))def.useMult=+m[1];
     else if(/^fuel$/i.test(raw))def.fuel=true;
     else if(/^lays eggs$/i.test(raw))def.produces={itemName:"eggs",dice:"1d4",every:1,make:12};
@@ -2595,7 +2614,7 @@ register({
 });
 PLACE_EXTRAS.push(pid => hasHold(pid) ? `<p><a class="sm" href="#/hold/${esc(pid)}">Open the ${isStore(SHIPS[pid]) ? "storehouse" : "hold"} &rarr;</a></p>` : "");
 /* For the tests. */
-export const _test = { convertOldLedger, importOldLedger, stage, loadHold, feedNow, hunger, people: () => people(), get S() { return S; }, get SHIPID() { return SHIPID; }, summaryHtml, savesOwed, item };
+export const _test = { convertOldLedger, importOldLedger, stage, loadHold, feedNow, hunger, people: () => people(), get S() { return S; }, get SHIPID() { return SHIPID; }, summaryHtml, savesOwed, item, refreshBazaar, get BAZAAR() { return BAZAAR; }, get CATALOG() { return CATALOG; } };
 /* ---------------- For the ship actions: what can be fired, and firing it ---------------- */
 function standing(pid, fn) { const sv = S, si = SHIPID; S = loadHold(pid, storeGet); SHIPID = pid; try { return fn(); } finally { S = sv; SHIPID = si; } }
 /* The hold's item for an ammunition name from a weapon's stat block ("Cannonball", "Bolt", "Grappling Hook"). */
@@ -2606,6 +2625,26 @@ export function ammoItem(pid, name) {
   });
 }
 export const ammoAboard = (pid, id) => id ? standing(pid, () => itemAvail(id)) : 0;
+/* ---------------- For harvesting: goods and meat into a place's hold ---------------- */
+/* goods: [{name, n, unit}], the unit being the word after the number in Monster Parts ("barrels",
+   "lb", "flasks"). A unit that names the item's cargo (a barrel of whale oil) stows it as cargo;
+   anything else is counted in singles. Returns what was stowed and what the Bazaar doesn't sell. */
+export const holdItem = (pid, name) => standing(pid, () => { const id = findItems(name)[0]; return id ? Object.assign({}, item(id)) : null; });
+export async function stowHarvest(pid, goods) {
+  const out = { stowed: [], missing: [] };
+  await onHold(pid, () => {
+    for (const g of goods) {
+      const id = findItems(g.name)[0]; if (!id) { out.missing.push(g.name); continue; }
+      const it = item(id), u = lc(String(g.unit || "")).replace(/s$/, ""), cw = lc(String(it.cargo || "")).split(/[\s(]/)[0].replace(/s$/, "");
+      const form = it.solo ? "solo" : (u && cw && u === cw) ? "cargo" : "loose";
+      const die = it.kind === "food" ? (it.keep === "perish" ? "perish" : (it.keep || "never")) : "never";
+      const l = addLot(id, form, g.n, die, true); jot("add", id, lotSingles(l, g.n));
+      out.stowed.push({ id, name: it.name, n: g.n, form });
+    }
+    return out.stowed.length ? undefined : false;
+  });
+  return out;
+}
 /* Fire n rounds of an item from a place's hold, as the old Weapons tab did. Returns how many went. */
 export async function fireFromHold(pid, id, n) {
   let got = 0;

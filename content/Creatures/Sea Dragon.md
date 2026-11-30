@@ -81,3 +81,25 @@ Hatchlings are long as a man's arm and all teeth and tail, and their stingers ar
 
 # Bonus Actions
 - **Dive.** While in water, the hatchling plunges beneath the surface and swims up to half its swim speed without provoking opportunity attacks.
+
+# Harvest
+**Large creature.** Harvest DC 20, 1 hour. See [[House Rules#Harvesting|Harvesting]]. Its meat counts as fish.
+
+| Part | Yield | Price |
+| --- | --- | --- |
+| Sea dragon tooth | 3d6 | 10 SH each |
+| Sea dragon stinger | 1 | 190 SH |
+| Sea dragon hide | 1 | 1,400 SH |
+| Sea dragon wing membranes | 1 pair | 480 SH |
+| Raw sea dragon venom | 2 vials | 14,000 SH each |
+| Sea dragon egg | 1d4, from a nesting female | 2,400 SH each |
+
+A sea dragon egg is contraband on many islands, and few who sell one in sight of a fishing crew live to spend the coin.
+
+## Hatchlings
+**Small creature.** Harvest DC 10, 15 minutes. See [[House Rules#Harvesting|Harvesting]]. Its meat counts as fish.
+
+| Part | Yield | Price |
+| --- | --- | --- |
+| Sea dragon hatchling hide | 1 | 190 SH |
+| Raw hatchling sting | 1 vial | 2,400 SH |

@@ -11,8 +11,12 @@ draft: false
 - [[#Instruments]]
 - [[#Games and Smokes]]
 - [[#Faith]]
+- [[#Charms and Curios]]
 
-The General Store sells everyday gear for life aboard ship and ashore. Market prices in shells (SH). What you actually pay is down to haggling, and prices run higher or lower from island to island.
+Rope and lamp oil, sea boots and sewing kits, a fiddle hung on a nail above a barrel of candles: the general store is the cluttered heart of every harbor street, smelling of tar, tallow and new canvas. Whatever a sailor needs to get through a voyage, or a landsman needs to get through a winter, it's somewhere on these shelves, if the shopkeeper can remember where.
+
+- **Prices:** Every price here is a market price in shells (SH). What you actually pay comes down to haggling, and prices run higher or lower from island to island. See [[Shops, Shells And Survival/The Bazaar/index#Market Prices and Haggling|Haggling]].
+- **Selling:** Merchants buy for less than they sell, since the difference is how they make their living. Expect to be offered less than the prices listed here. Used gear usually fetches about half its price. See [[Shops, Shells And Survival/The Bazaar/index#Selling|Selling]].
 
 # Adventuring Gear
 | Item                                   | Price | Notes |
@@ -171,3 +175,17 @@ The General Store sells everyday gear for life aboard ship and ashore. Market pr
 | --- | --- | --- |
 | Token | 5 SH | A brass medallion stamped with a god's emblem. Carried by ordinary followers, or by anyone hoping to appease a god. See [[Gods/index\|Gods]]. |
 | Holy symbol | 480 SH | Carried by devotees and priests, in a form special to each faith. A cleric or paladin can use one as a spellcasting focus. Some are bought to appease a god rather than worship one. See [[Gods/index\|Gods]]. |
+
+# Charms and Curios
+Sailors are a superstitious lot, and a good many of the charms sold on the docks are made from the creatures of the sea. Whether any of them work is between the buyer and the tide. Those marked Controversial are made from thinking creatures.
+
+| Item | Price | Notes | Tags |
+| --- | --- | --- | --- |
+| Barrel-monkey drum | 140 SH | A small hand drum headed with a barrel monkey's throat pouch. Its voice booms far louder than its size. | |
+| Goldmantle feather | 95 SH | A bright gold feather for a captain's hat. | |
+| Locathah fin-ray | 19 SH | A dockhand's luck token. | Controversial |
+| Merfolk bridal braid | 950 SH | Worn by brides so their husbands never drown. | Controversial |
+| Merfolk scale charm | 190 SH | Sewn into a coat so the sea won't claim the wearer. | Controversial |
+| Sea hag eye (in a jar) | 4,800 SH | Kept aboard, it's said to turn [[Caruilla\|Caruilla's]] notice away from the ship that carries it. | Controversial |
+| Siren-hair strings (set) | 1,450 SH | Restrung on a fiddle or lute, they're said to make a song impossible to walk away from. | Controversial |
+| String of sea folk teeth | 95 SH | A raider's trophy, worn openly on the border islands and frowned on in gentler ports. | Controversial |

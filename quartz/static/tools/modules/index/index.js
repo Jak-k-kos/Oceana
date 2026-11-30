@@ -327,3 +327,12 @@ export function spellForSheet(sp, cls) {
     text: [sp.sch && (sp.lv ? `Level ${sp.lv} ${sp.sch}` : `${sp.sch} cantrip`), sp.time && "Casting time: " + sp.time, sp.rng && "Range: " + sp.rng, sp.cmp && "Components: " + sp.cmp + (sp.mat ? " (" + sp.mat + ")" : ""), sp.dur && "Duration: " + sp.dur, "", plain(sp.x)].filter(x => x !== false && x != null).join("\n").trim(),
     src: sp.id };
 }
+
+/* For filling in a form as someone types: the index's item if it can be had without asking
+   for the password (unlocked, the password kept on this device, or already opened). */
+export async function quietItem(name) {
+  try {
+    if (indexLocked() && !savedPass() && !cache.items) return null;
+    return await findItem(name);
+  } catch (e) { return null; }
+}

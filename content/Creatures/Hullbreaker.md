@@ -47,3 +47,15 @@ A Hullbreaker breaks a ship the way a hammer breaks a clay pot. It comes up from
 # Bonus Actions
 - **Deep Call.** The Hullbreaker lets out a long groaning call that shakes the hull of every ship within 300 feet. Sea folk within a mile know exactly where it is.
 - **Sound.** The Hullbreaker dives up to 60 feet straight down, carrying its sea folk riders under with it.
+
+# Harvest
+**Gargantuan creature.** Harvest DC 30, 1 week. See [[House Rules#Harvesting|Harvesting]]. Its meat counts as whale meat.
+
+| Part | Yield | Price |
+| --- | --- | --- |
+| Hullbreaker tooth | 2d6 | 190 SH each |
+| Hullbreaker hide | 1 | 1,400 SH |
+| Whale oil | 2d6 + 4 barrels | 864 SH each |
+| Hullbreaker coral barding | 1 (about a ton of living coral) | 9,500 SH |
+
+A Hullbreaker is a prize the coalition navy takes a keen interest in.

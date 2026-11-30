@@ -10,6 +10,8 @@ Back to [[Sails and Seas/Ship Rules/index|Ship Rules]]
 - [[#Ramming]]
 - [[#Reactions]]
 
+Then the ship herself moves. All the crew's labor comes together in a single surge: the sails fill, the bow comes about, and the guns speak. A well-handled ship can cross the enemy's bow and rake her end to end, or close in for grapnels and boarding. A badly handled one can only watch the broadside coming.
+
 After the [[Character Phase]] ends, ships take their turns, highest initiative first. Ships use their fixed initiative score plus any bonus from the Command Crew Action. On its turn, a ship can use all the movement and actions its crew earned in the Character Phase.
 
 # Movement

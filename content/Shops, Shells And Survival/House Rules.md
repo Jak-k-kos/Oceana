@@ -14,9 +14,11 @@ draft: false
 - [[#Spoilage]]
 - [[#Eating Spoiled Supplies]]
 - [[#Diseases]]
+- [[#Harvesting]]
 - [[#Armor in the Water]]
 - [[#Coinage]]
 
+Every crew keeps its own laws, and so does this table. The waters of Oceana are hungry and slow to forgive: water runs short, salt meat turns, fevers creep up from the bilge, and a wound taken far from port must wait for port to mend. These are the rules by which the crew lives, eats, rests, heals and learns, and the coin it counts along the way. Read them before you sail. The sea will not be so kind as to explain them.
 
 # Inspiration
 You earn Inspiration for good roleplay. You can only hold up to five Inspiration at a time. gives advantage on a roll of your choice
@@ -48,13 +50,15 @@ When stores run low, a crew can stretch them by eating and drinking half rations
 
 # Resting
 - A **short rest** is 8 hours.
-- A **long rest** is 3 days, and must be taken in port.
+- A **long rest** is 3 days in one place in port, ashore or at a storehouse. A day only counts if you ate and drank your full rations that day. Leaving, going short, or being called away breaks the rest, and the days already spent count for nothing.
+- When a long rest is done, you regain all your hit points, all your spent Hit Dice, all your spell slots and every feature that comes back on a long rest, and you lose every level of exhaustion. It doesn't cure diseases.
+- **Rage:** a barbarian regains one use of Rage when they finish a short rest, and all of them on a long rest.
 
 # Spell Recovery
 When you finish a short rest, you can recover spent spell slots. The slots can have a combined level equal to or less than half your character level (rounded up), and none of them can be 6th level or higher.
 
 # Exhaustion
-When you finish a short rest, you lose 1 level of exhaustion caused by hunger, thirst, lack of sleep or weather, as long as you have eaten and drunk that day. Exhaustion from any other source still needs a long rest to remove.
+When you finish a short rest, you lose 1 level of exhaustion caused by hunger, thirst, lack of sleep or weather, as long as you have eaten and drunk that day. Exhaustion from any other source still needs a long rest to remove. A long rest removes every level of exhaustion, whatever caused it.
 
 # Training
 During downtime, you can learn new proficiencies from a teacher.
@@ -131,13 +135,15 @@ If the hold is crowded, the players can roll one of each Keep Die currently in t
 ## Preserving
 - **Salting:** 1 lb of salt per ration of fresh meat (not sea turtle). Meat salted while it has more than a day of freshness left starts a new lot at d20, Preserved, Fishy. Meat salted on its last day starts at d12.
 - **Pickling:** 1 flask of vinegar per ration (or per head of garlic). It starts a new lot at d20, Preserved, Rancid.
-- **Drying:** fruit left a day in the sun starts a new lot at d20, Preserved, Rancid.
+- **Drying:** fruit left a day in the sun starts a new lot at d20, Preserved, Rancid. Squid dries the same way, but stays Fishy.
 
 # Eating Spoiled Supplies
 Spoiled food or water still counts as a ration. When you eat or drink it, make the Constitution saving throw for its property. On a failure, you're poisoned for 24 hours and catch the listed disease.
 
 # Diseases
-You shake off a disease with saves at the end of each short rest. If a creature uses a healer's kit to tend you before the save, you make it with advantage. Exhaustion from a disease isn't removed by the short rest rule under [[#Exhaustion]]. It only goes away as the disease says, or with a long rest.
+You shake off a disease with saves at the end of each short rest. If a creature uses a healer's kit to tend you before the save, you make it with advantage. Exhaustion from a disease isn't removed by the short rest rule under [[#Exhaustion]]. It only goes away as the disease says, or with a long rest. A long rest doesn't cure the disease itself.
+
+A physician ashore can treat a disease once a day, giving you another save with advantage. One success cures it outright. See [[Apothecary#Physician's Services|Physician's Services]].
 
 ## Bilge Flux
 Caught from Stagnant supplies. Cramps and constant runs, and your body can't hold water.
@@ -160,6 +166,49 @@ Caught from Fishy supplies. Tingling, numb hands, and hot things feel cold.
 - At the end of each short rest, make a DC 14 Constitution saving throw.
   - On a failure by 5 or more, you gain 1 level of exhaustion.
   - After two successes, you recover.
+
+# Harvesting
+The sea gives up more than fish. A slain beast's hide, teeth, oil and venom can be worth more than the hunt cost, if someone aboard knows how to take them.
+- **The check:** Wisdom (Survival) with skinner's tools. A character proficient with leatherworker's tools counts as proficient with skinner's tools. One check takes everything the creature gives.
+- **Time and DC** depend on the creature's size:
+
+| Size | Time | DC |
+| --- | --- | --- |
+| Tiny or Small | 15 minutes | 10 |
+| Medium | 45 minutes | 15 |
+| Large | 1 hour | 20 |
+| Huge | 8 hours | 25 |
+| Gargantuan | 1 week | 30 |
+
+- **On a failure,** hides, skins, pelts and other parts are ruined and half the meat spoils. 
+- **What each creature gives** is listed under the Harvest heading of its note, and every part's price is in [[Raw Goods#Monster Parts|Monster Parts]]. Blubber, ivory, sharkskin, tortoiseshell, spermaceti and ink become the goods of the same name already sold in the Bazaar.
+- **Controversial parts:** parts of thinking creatures sell in most ports, but not all, and not to everyone.
+
+## Meat
+Every 2 lb of meat is 1 ration of the fresh meat listed below, sold in [[Provisions]]. Sea folk and dragons give no meat. Even the crews who take their teeth won't eat them.
+
+| Size | Meat |
+| --- | --- |
+| Tiny | 1d4 lb |
+| Small | 1d6 + 10 lb |
+| Medium | 3d10 + 30 lb |
+| Large | 8d10 + 50 lb |
+| Huge | 12d10 + 100 lb |
+| Gargantuan | 20d10 + 400 lb |
+
+| Creature | Meat |
+| --- | --- |
+| Fish, sharks, eels, rays, seahorses, hippocamps, plesiosaurs, sea serpents, sea dragons | Fish |
+| Crabs, lobsters, chuul | Shellfish |
+| Turtles, archelons, dragon turtles | Sea turtle |
+| Whales, dolphins, seals, walruses, sea lions, the Hullbreaker | Whale meat |
+| Octopus, squid, kraken | Squid |
+| Ledge deer | Venison |
+| Birds | Chicken |
+| Lizards, snakes, crocodiles, frogs, toads, saltbacks, drakes | Reptile meat |
+| Barrel monkeys | Monkey meat |
+
+Eggs taken from a nest are [[Provisions|turtle eggs]], reptile eggs or seabird eggs, as the creature's Harvest says.
 
 # Armor in the Water
 - In medium armor, you have disadvantage on Strength (Athletics) checks to swim.

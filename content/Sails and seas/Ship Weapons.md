@@ -1,7 +1,15 @@
+---
+title: Ship Weapons
+draft: false
+---
 * [[#Ranged Weapons]]
 * [[#Melee Weapons]]
 # Weapons
 ***
+A ship without guns is a merchant's prayer, and the sea does not answer prayers. Every captain who has outrun a Black Tide sloop or watched sahuagin come over the rail at dusk knows the truth of it: what keeps a crew alive is iron, powder and the nerve to stand by the gun while the enemy's shot comes skipping across the water. From the humble swivel gun on a fishing smack's rail to the great bronze dragon heads that breathe fire from a warship's bow, here is everything a ship may carry into battle.
+
+**Buying:** ship weapons are ordered through the harbormaster, who sees them mounted. Prices are market prices in shells (SH), and haggled like any other. Rounds for every gun are sold at [[Ship Supplies#Ammunition|Ship Supplies]].
+
 All ship weapons are martial weapons. Each weapon is mounted on a side of the ship (bow, port, starboard or stern) and can only target things in that side's quadrant, marked by lines drawn at 45 degrees from the ship's corners. The bow and stern can each hold only one weapon, no matter how many slots it uses. Port and starboard can hold as many as fit in the ship's Weapon Slots.
 
 ## Ranged Weapons

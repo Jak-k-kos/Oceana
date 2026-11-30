@@ -1,7 +1,7 @@
 /* Inventory, purses, chests, loot piles, debts and coin flows.
    data/purses/{id}   { coins:{scallop:..}, view:"coins"|"total" }   ids: "pc-<sheet>", "party", "chest-<place>"
    data/chests/{id}   { name, place|null }                           "party" travels with the party
-   data/items/{id}    { name, qty, weight, at:"pc:<id>"|"chest:<id>"|"pile:<id>", loc, worn, important,
+   data/items/{id}    { name, qty, at:"pc:<id>"|"chest:<id>"|"pile:<id>", loc, worn, important,
                         magic, attune, charges, chargesMax, notes, unid, ammo, holds, bazaar, paid }
    data/piles/{id}    { name, place, revealed }                       loot piles (Keeper builds them)
    data/debts/{id}    { who, owed, amount, note, date, rate, every, paid }
@@ -67,20 +67,44 @@ export async function addCoins(pid, coins, why, logIt = true) {
 }
 
 /* ---------------- The Bazaar catalog for buying ---------------- */
-let CATALOG = null, PORT = null;
+let CATALOG = null, PORT = null, MODS = [], DOUBLE = [];
+/* The Gunsmith's table: each mod with its price, what it fits and what it does. A second little
+   table prices the double barrel by the gun. */
+function readMods(t) {
+  const pc = col(t.head, /^price$/), fc = col(t.head, /^fits$/i), ec = col(t.head, /^effect$/i);
+  if (fc >= 0) { for (const r of t.rows) if (r[0]) MODS.push({ name: r[0].replace(/\*+/g, ""), price: price(r[pc]), fits: fc >= 0 ? r[fc] : "", effect: ec >= 0 ? r[ec] : "" }); return; }
+  if (pc >= 0) for (const r of t.rows) if (r[0] && !isNaN(price(r[pc]))) DOUBLE.push({ guns: r[0], price: price(r[pc]), mod: t.head[0] });
+}
+export const gunMods = () => MODS;
+/* Which mods fit a gun: "Any firearm", "Any without scatter", or a list of guns by name. */
+export function modsFor(gunName, props) {
+  const n = String(gunName).toLowerCase(), p = String(props || "").toLowerCase();
+  const nameHit = list => String(list).toLowerCase().split(/,|\band\b/).map(x => x.trim().replace(/ gun$/, "")).filter(Boolean).some(x => n.includes(x));
+  return MODS.filter(m => {
+    const f = String(m.fits || "").toLowerCase().trim();
+    if (/^any/.test(f)) { const w = f.match(/without (.+)$/); return !w || !p.includes(w[1].trim()); }
+    return nameHit(f);
+  }).map(m => {
+    if (!isNaN(m.price)) return m;
+    const d = DOUBLE.find(x => String(x.mod).toLowerCase() === m.name.toLowerCase() && nameHit(x.guns)) || DOUBLE.find(x => nameHit(x.guns));
+    return d ? Object.assign({}, m, { price: d.price }) : null;
+  }).filter(Boolean);
+}
 export async function loadCatalog() {
   try {
     const site = await readSite({ only: ["store", "arms", "apothecary", "port"] });
-    const out = [];
+    const out = []; MODS = []; DOUBLE = [];
     for (const k of ["store", "arms", "apothecary"]) {
       const pg = site.pages[k]; if (!pg) continue;
       for (const t of pg.tables) {
+        if (/gunsmith/i.test(t.h1 || "")) { readMods(t); continue; }   // mods are fitted to guns, never carried
+        if (/services/i.test(t.h1 || "")) continue;                   // services are paid for, not carried
         const pc = col(t.head, /^price$/); if (pc < 0) continue;
         const wc = col(t.head, /^(weight|wt\.?|lbs?\.?)$/i);
         for (const r of t.rows) { const p = price(r[pc]); if (!r[0] || isNaN(p)) continue; const wt = wc >= 0 ? parseFloat(String(r[wc]).replace(/[^\d.\/]/g, "")) : NaN; out.push({ name: r[0].replace(/\*+/g, ""), price: p, wt: isNaN(wt) ? null : wt, shop: pg.title, section: t.h1, note: r[r.length - 1] !== r[pc] ? r[r.length - 1] : "", ammo: /^ammunition$/i.test(t.h1), arms: /arms and armor/i.test(pg.title) }); }
       }
     }
-    CATALOG = out;
+    CATALOG = out.map(c => Object.assign(c, { gun: /^firearms?$/i.test(c.section || "") }));
     const pg = site.pages.port; PORT = [];
     if (pg) for (const t of pg.tables) {
       const pc = col(t.head, /^price$/); const fx = col(t.head, /^effects?$/);
@@ -98,15 +122,53 @@ export function catalogMatch(name) {
   return null;
 }
 /* Containers and what they hold, for ready ammunition. */
-export const CONTAINERS = [{ re: /^quiver/i, holds: "arrow", cap: 20 }, { re: /^bolt case/i, holds: "bolt", cap: 20 }, { re: /^shot bag/i, holds: "ball", cap: 20 }];
-export const ammoKind = name => /arrow/i.test(name) ? "arrow" : /bolt/i.test(name) ? "bolt" : /ball|scattershot|shot\b/i.test(name) ? "ball" : /needle/i.test(name) ? "needle" : /sling bullet/i.test(name) ? "sling" : null;
+export const CONTAINERS = [{ re: /^quiver/i, holds: "arrow", cap: 20 }, { re: /^bolt case/i, holds: "bolt", cap: 20 }, { re: /^shot bag/i, holds: "gun", cap: 20 }];
+/* A shot bag holds balls or scattershot, one kind at a time: whichever goes in first, until it's empty.
+   (A bag from before scattershot was counted apart says holds "ball", and is read as a bag of balls.) */
+const GUN_KINDS = ["ball", "shot"];
+export const bagLoad = c => (c.holds === "gun" || c.holds === "ball") ? ((c.ready || 0) > 0 ? (c.load || "ball") : null) : c.holds;
+export const takes = (c, kind) => c.holds === kind || ((c.holds === "gun" || c.holds === "ball") && GUN_KINDS.includes(kind) && (!bagLoad(c) || bagLoad(c) === kind));
+/* Containers for a kind: those already holding it first, then empty ones. */
+/* Containers for a kind: those already holding it; only when none does, one empty bag. So a second
+   shot bag stays free for the other kind, and extra rounds go to spare. */
+export const contsFor = (list, kind) => {
+  const all = list.filter(c => takes(c, kind)), mine = all.filter(c => bagLoad(c) === kind);
+  if (mine.length || !GUN_KINDS.includes(kind)) return all.filter(c => bagLoad(c) === kind || c.holds === kind);
+  return all.slice(0, 1);
+};
+export const SPARE_NAMES = { arrow: "Arrows (spare)", bolt: "Crossbow bolts (spare)", ball: "Balls and powder (spare)", shot: "Scattershot and powder (spare)", needle: "Blowgun needles (spare)", sling: "Sling bullets (spare)" };
+export const AMMO_WORDS = { arrow: "arrows", bolt: "bolts", ball: "rounds of ball and powder", shot: "rounds of scattershot and powder", needle: "needles", sling: "sling bullets" };
+/* What kind of ammunition a name is, if it is ammunition at all (a quiver, a ballista or a bag of
+   ball bearings is not). */
+export const ammoKind = name => {
+  const n = String(name || "").toLowerCase().replace(/\s*\((?:\d+|spare)\)\s*$/, "").trim();
+  if (CONTAINERS.some(c => c.re.test(n))) return null;
+  if (/^(\+\d\s+)?arrows?\b/.test(n)) return "arrow";
+  if (/^(\+\d\s+)?(crossbow\s+)?bolts?\b/.test(n)) return "bolt";
+  if (/^(blowgun\s+)?needles?\b/.test(n)) return "needle";
+  if (/^sling\s+bullets?\b/.test(n)) return "sling";
+  if (/^(scattershot|shot)(\s+and\s+powder)?$/.test(n)) return "shot";
+  if (/^balls?(\s+and\s+powder)?$|^(lead|musket|pistol)\s+balls?\b/.test(n)) return "ball";
+  return null;
+};
 /* "Arrows (20)" bought once is 20 arrows. */
-const packCount = name => { const m = String(name).match(/\((\d+)\)\s*$/); return m ? +m[1] : 1; };
+export const packCount = name => { const m = String(name).match(/\((\d+)\)\s*$/); return m ? +m[1] : 1; };
 
+/* What the Bazaar and the rules index say about an item: weight each, notes, charges. */
+export async function itemFacts(name) {
+  const n = String(name || "").trim(); if (!n) return null;
+  const c = catalogMatch(n), pack = packCount(n), bare = n.replace(/\s*\(\d+\)\s*$/, "");
+  let aur = null; try { aur = await (await import("./index/index.js")).quietItem(bare); } catch (e) { }
+  const note = c && c.note ? String(c.note) : "";
+  const ch = note.match(/(\d+)\s+(uses|charges)\b/i);
+  let weight = c && c.wt != null ? c.wt : aur && aur.wt != null ? +aur.wt : null;
+  if (weight != null && pack > 1 && aur && /\(\d+\)/.test(aur.n || "")) weight = Math.round(weight / pack * 1000) / 1000;
+  return { name: c ? c.name : n, weight, notes: note, charges: ch ? +ch[1] : null, ammo: ammoKind(n), pack, cont: CONTAINERS.find(x => x.re.test(n)) || null, found: !!(c || aur), gun: !!(c && c.gun) };
+}
 /* Put ammunition in: fill a container's ready count first, the rest goes to spare. */
 export function stowAmmo(at, kind, n, u) {
-  const conts = itemsAt(at).filter(i => i.holds === kind);
-  for (const c of conts) { const room = (c.cap || 20) - (c.ready || 0); const put = Math.min(room, n); if (put > 0) { u["items/" + c.id + "/ready"] = (c.ready || 0) + put; n -= put; } }
+  const conts = contsFor(itemsAt(at), kind);
+  for (const c of conts) { const room = (c.cap || 20) - (c.ready || 0); const put = Math.min(room, n); if (put > 0) { u["items/" + c.id + "/ready"] = (c.ready || 0) + put; if (c.holds === "gun" || c.holds === "ball") u["items/" + c.id + "/load"] = kind; n -= put; } }
   return n; // left over, for spare
 }
 
@@ -141,23 +203,20 @@ function invPage(at, el) {
   const coinsHtml = C.denominations().slice().reverse().map(d => `<span class="chip">${esc(d.id)}: <b>${fmt(pr.coins && pr.coins[d.id] || 0)}</b></span>`).join("");
   const isPc = t === "pc", pile = t === "pile" ? store.get("piles/" + id) : null;
   const row = i => {
-    const w = i.weight ? fmt(i.weight * (i.qty || 1)) + " lb" : "";
     const flags = [i.worn ? "worn" : "", i.important ? "Important" : "", i.magic ? "magic" : "", i.attune ? "attuned" : "", i.unid && !isKeeper() ? "" : (i.unid ? "unidentified" : "")].filter(Boolean).map(f => `<span class="chip">${f}</span>`).join("");
     const nm = i.unid && !isKeeper() ? i.unid : i.name;
-    const ready = i.holds ? ` <span class="chip good">ready ${i.ready || 0}/${i.cap || 20}</span> <button class="sm" data-refill="${esc(i.id)}">Refill</button>` : "";
+    const ready = i.holds ? ` <span class="chip good">${(i.holds === "gun" || i.holds === "ball") ? (bagLoad(i) === "shot" ? "scattershot, " : bagLoad(i) ? "balls, " : "empty, ") : ""}ready ${i.ready || 0}/${i.cap || 20}</span> <button class="sm" data-refill="${esc(i.id)}">Refill</button>` : "";
     const charges = i.chargesMax ? ` <span class="tracker"><button class="sm" data-ch="-1" data-i="${esc(i.id)}">-</button>${i.charges ?? i.chargesMax}/${i.chargesMax}<button class="sm" data-ch="1" data-i="${esc(i.id)}">+</button></span>` : "";
     return `<tr><td><input type="checkbox" class="pick" value="${esc(i.id)}"> ${esc(nm)}${i.unid && isKeeper() ? ` <span class="mini">(shown as "${esc(i.unid)}")</span>` : ""} ${flags}${ready}${charges}${i.notes ? `<div class="mini">${esc(i.notes)}</div>` : ""}</td>
-      <td>${fmt(i.qty || 1)}</td><td>${isPc ? `<select data-loc="${esc(i.id)}">${LOCS.map(l => `<option ${i.loc === l ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}</td><td class="mini">${w}</td></tr>`;
+      <td>${fmt(i.qty || 1)}</td><td>${isPc ? `<select data-loc="${esc(i.id)}">${LOCS.map(l => `<option ${i.loc === l ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}</td></tr>`;
   };
-  const weight = sum(items, i => (i.weight || 0) * (i.qty || 1));
   el.innerHTML = `<div class="card"><div class="titlerow"><h2>${esc(cap1(ownerName(at)))}</h2>${pile ? `<label class="inline">${isKeeper() ? `<input type="checkbox" id="reveal" ${pile.revealed ? "checked" : ""}> Revealed` : ""}</label>` : ""}</div>
     ${pid ? `<div class="block"><div class="titlerow"><h3>Purse: ${C.shells(C.total(pr.coins))}</h3><label class="inline"><input type="checkbox" id="viewCoins" ${view === "coins" ? "checked" : ""}> Show coins</label></div>
       ${view === "coins" ? `<div>${coinsHtml}</div>` : ""}
       <div class="row" style="margin-top:6px"><button class="sm" id="coinIn">Add coin</button><button class="sm" id="coinPay">Pay</button><button class="sm" id="coinGive">Give coin</button>${isPc ? "" : `<button class="sm" id="coinSplit">Split</button>`}</div></div>` : ""}
     <h3 class="sub3">Items</h3>
-    <div class="tablewrap"><table class="items"><thead><tr><th>Item</th><th>Qty</th><th>${isPc ? "Kept" : ""}</th><th>Weight</th></tr></thead><tbody>${items.map(row).join("") || `<tr class="empty"><td colspan="4">Nothing here.</td></tr>`}</tbody></table></div>
-    ${isPc ? `<p class="mini">Carrying ${fmt(weight)} lb.</p>` : ""}
-    <div class="row"><button id="buy">Buy</button><button id="add">Add</button><button id="sell">Sell picked</button><button id="give">Give picked</button><button id="drop" class="danger">Drop picked</button><button id="mark">Mark picked...</button>${t !== "pile" ? `<button id="addAmmo">Add ammo</button>` : `<button id="take">Take picked</button>`}</div>
+    <div class="tablewrap"><table class="items"><thead><tr><th>Item</th><th>Qty</th><th>${isPc ? "Kept" : ""}</th></tr></thead><tbody>${items.map(row).join("") || `<tr class="empty"><td colspan="3">Nothing here.</td></tr>`}</tbody></table></div>
+    <div class="row"><button id="buy">Buy</button><button id="add">Add</button><button id="sell">Sell picked</button><button id="give">Give picked</button><button id="use">Use one</button><button id="drop" class="danger">Drop picked</button><button id="mark">Mark picked...</button>${t !== "pile" ? `<button id="gunsmith">Gunsmith...</button>` : ""}${t !== "pile" ? `<button id="addAmmo">Add ammo</button>` : `<button id="take">Take picked</button>`}</div>
     <h3 class="sub3">Log</h3>${renderLog(entries(pid ? { purse: pid } : { text: ownerName(at) }), { max: 30 })}</div>`;
   const picked = () => [...el.querySelectorAll(".pick:checked")].map(c => Object.assign(store.get("items/" + c.value), { id: c.value }));
   el.querySelectorAll("[data-loc]").forEach(s => s.onchange = () => store.commit({ ["items/" + s.dataset.loc + "/loc"]: s.value }, { label: "moving an item" }));
@@ -176,8 +235,22 @@ function invPage(at, el) {
   $("sell").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what's being sold."); sellDialog(at, ps); };
   $("give").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what's being given."); giveDialog(at, ps); };
   $("drop").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what's being dropped."); const go2 = () => store.commit(Object.fromEntries(ps.map(i => ["items/" + i.id, null])), { label: "dropping " + ps.map(i => i.name).join(", "), log: { kind: "drop", keeperOnly: hiddenAt(at) || undefined, text: say("inv.dropped", { who: cap1(ownerName(at)), items: ps.map(shownName).join(", ") }) } }); if (ps.some(i => i.important)) confirmTwice("Drop Something Important?", ps.filter(i => i.important).map(i => i.name).join(", ") + " is marked Important.", "Drop it", go2); else go2(); };
+  /* Use one: a charge if it has charges, otherwise one of them (the last one is gone). */
+  $("use").onclick = () => {
+    const ps = picked(); if (!ps.length) return toast("Tick what's being used.");
+    const u = {}, used = [], dry = [];
+    for (const i of ps) {
+      if (i.chargesMax) { const c = i.charges ?? i.chargesMax; if (c <= 0) { dry.push(shownName(i)); continue; } u["items/" + i.id + "/charges"] = c - 1; }
+      else { const q = i.qty || 1; u["items/" + i.id + (q > 1 ? "/qty" : "")] = q > 1 ? q - 1 : null; }
+      used.push(shownName(i));
+    }
+    if (dry.length) toast(`No charges left in ${dry.join(", ")}.`);
+    if (!used.length) return;
+    store.commit(u, { label: "using " + used.join(", "), log: { kind: "item", keeperOnly: hiddenAt(at) || undefined, text: say("inv.used", { who: cap1(ownerName(at)), item: used.join(", ") }) } });
+  };
   $("mark").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what to mark."); markDialog(ps); };
-  if ($("addAmmo")) $("addAmmo").onclick = () => ask(`<h2>Add Ammunition</h2><div class="grid"><label>Kind</label><select name="k"><option value="arrow">Arrows</option><option value="bolt">Crossbow bolts</option><option value="ball">Balls and powder</option><option value="needle">Blowgun needles</option><option value="sling">Sling bullets</option></select><label>How many</label><input type="number" name="n" min="1" value="20"></div>`, fd => addAmmo(at, fd.get("k"), Math.max(1, +fd.get("n"))), "Add");
+  if ($("gunsmith")) $("gunsmith").onclick = () => { const ps = picked(); if (ps.length !== 1) return toast("Tick the one gun to take to the gunsmith."); gunsmithDialog(at, ps[0]); };
+  if ($("addAmmo")) $("addAmmo").onclick = () => ask(`<h2>Add Ammunition</h2><div class="grid"><label>Kind</label><select name="k"><option value="arrow">Arrows</option><option value="bolt">Crossbow bolts</option><option value="ball">Balls and powder</option><option value="shot">Scattershot and powder</option><option value="needle">Blowgun needles</option><option value="sling">Sling bullets</option></select><label>How many</label><input type="number" name="n" min="1" value="20"></div>`, fd => addAmmo(at, fd.get("k"), Math.max(1, +fd.get("n"))), "Add");
   if ($("take")) $("take").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what's being taken."); takeDialog(at, ps); };
 }
 
@@ -240,50 +313,83 @@ function buyDialog(at) {
 }
 async function receive(at, name, n, c, paid) {
   const u = {}, kind = ammoKind(name), cont = CONTAINERS.find(x => x.re.test(name));
-  if (c && c.ammo && kind) { const count = packCount(name) * n; const left = stowAmmo(at, kind, count, u); if (left) spareInto(at, kind, left, u); await store.commit(u, { label: "buying " + name }); return; }
-  const id = uid("i");
-  u["items/" + id] = { name, qty: n, at, loc: "carried", bazaar: c ? c.name : null, paid: paid || 0, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0, arms: !!(c && c.arms) };
+  if (kind) { const count = packCount(name) * n; const left = stowAmmo(at, kind, count, u); if (left) spareInto(at, kind, left, u); await store.commit(u, { label: "buying " + name }); return; }
+  const id = uid("i"), f = await itemFacts(name) || {};
+  u["items/" + id] = { name, qty: n, at, loc: "carried", bazaar: c ? c.name : null, paid: paid || 0, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0, arms: !!(c && c.arms), notes: f.notes || "", chargesMax: f.charges || null, charges: f.charges || null };
   await store.commit(u, { label: "buying " + name });
 }
 function spareInto(at, kind, n, u) {
-  const names = { arrow: "Arrows (spare)", bolt: "Crossbow bolts (spare)", ball: "Balls and powder (spare)", needle: "Blowgun needles (spare)", sling: "Sling bullets (spare)" };
+  const names = SPARE_NAMES;
   const ex = itemsAt(at).find(i => i.spare === kind);
   if (ex) u["items/" + ex.id + "/qty"] = (u["items/" + ex.id + "/qty"] ?? ex.qty ?? 0) + n;
   else u["items/" + uid("i")] = { name: names[kind] || kind + " (spare)", qty: n, at, loc: "backpack", spare: kind };
 }
 export async function addAmmo(at, kind, n) {
   const u = {}; const left = stowAmmo(at, kind, n, u); if (left) spareInto(at, kind, left, u);
-  await store.commit(u, { label: "adding ammunition", log: { kind: "ammo", text: say("inv.ammo", { who: cap1(ownerName(at)), n, what: kind === "ball" ? "rounds of ball and powder" : kind + "s", spare: left || 0 }) } });
+  await store.commit(u, { label: "adding ammunition", log: { kind: "ammo", text: say("inv.ammo", { who: cap1(ownerName(at)), n, what: AMMO_WORDS[kind] || kind + "s", spare: left || 0 }) } });
   if (left && n !== left) toast(`${n - left} went into the ready container; ${left} more went to spare.`);
 }
 /* Top up a container from spare the character can reach. */
 async function refill(at, contId) {
   const c = Object.assign(store.get("items/" + contId), { id: contId });
   const room = (c.cap || 20) - (c.ready || 0); if (room <= 0) return toast("It's already full.");
-  const sp = itemsAt(at).find(i => i.spare === c.holds && (i.qty || 0) > 0);
+  const kinds = (c.holds === "gun" || c.holds === "ball") ? (bagLoad(c) ? [bagLoad(c)] : GUN_KINDS) : [c.holds];
+  const sp = itemsAt(at).find(i => kinds.includes(i.spare) && (i.qty || 0) > 0);
   if (!sp) return toast("No spare to refill from.");
   const n = Math.min(room, sp.qty), u = { ["items/" + contId + "/ready"]: (c.ready || 0) + n, ["items/" + sp.id + "/qty"]: sp.qty - n };
+  if (c.holds === "gun" || c.holds === "ball") u["items/" + contId + "/load"] = sp.spare;
   if (sp.qty - n <= 0) u["items/" + sp.id] = null;
   await store.commit(u, { label: "refilling " + c.name });
   toast(`Refilled ${c.name}: ${n} more ready.`);
 }
 /* Firing takes one ready round (used by the sheet's fire panel). */
 export async function fireOne(at, kind) {
-  const c = itemsAt(at).find(i => i.holds === kind && (i.ready || 0) > 0);
+  const c = itemsAt(at).find(i => takes(i, kind) && bagLoad(i) === kind && (i.ready || 0) > 0);
   if (!c) { toast(`Nothing ready to fire. Refill first (it takes an action).`); return false; }
   await store.commit({ ["items/" + c.id + "/ready"]: c.ready - 1 }, { label: "firing" });
   return true;
 }
 function addDialog(at) {
-  ask(`<h2>Add an Item</h2><div class="grid"><label>Name</label><input type="text" name="n" required list="bazaarList2"><datalist id="bazaarList2">${(CATALOG || []).map(c => `<option value="${esc(c.name)}">`).join("")}</datalist><label>How many</label><input type="number" name="q" min="1" value="1"><label>Weight each (lb)</label><input type="number" name="w" min="0" step="0.05"><label>Notes</label><input type="text" name="notes"><label>Important</label><input type="checkbox" name="imp"><label>Magic</label><input type="checkbox" name="mag"><label>Charges</label><input type="number" name="ch" min="0" placeholder="none">
-    ${isKeeper() ? `<label>Shown to players as</label><input type="text" name="unid" placeholder="leave empty if identified">` : ""}</div>`, async fd => {
-    const name = String(fd.get("n")).trim(), cont = CONTAINERS.find(x => x.re.test(name)), ch = parseInt(fd.get("ch")) || 0;
-    await store.commit({ ["items/" + uid("i")]: { name, qty: Math.max(1, +fd.get("q") || 1), weight: parseFloat(fd.get("w")) || 0, at, loc: "carried", notes: String(fd.get("notes") || ""), important: !!fd.get("imp"), magic: !!fd.get("mag"), chargesMax: ch || null, charges: ch || null, unid: String(fd.get("unid") || "") || null, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0 } }, { label: "adding " + name, log: { kind: "item", keeperOnly: hiddenAt(at) || undefined, text: say("inv.added", { item: String(fd.get("unid") || "") || name, who: ownerName(at) }) } });
+  ask(`<h2>Add an Item</h2><div class="grid"><label>Name</label><input type="text" name="n" required list="bazaarList2" autocomplete="off"><datalist id="bazaarList2">${(CATALOG || []).map(c => `<option value="${esc(c.name)}">`).join("")}</datalist><label>How many</label><input type="number" name="q" min="1" value="1"><label>Notes</label><input type="text" name="notes"><label>Important</label><input type="checkbox" name="imp"><label>Magic</label><input type="checkbox" name="mag"><label>Charges</label><input type="number" name="ch" min="0" placeholder="none">
+    ${isKeeper() ? `<label>Shown to players as</label><input type="text" name="unid" placeholder="leave empty if identified">` : ""}</div><p class="note" id="addHint"></p>`, async fd => {
+    const name = String(fd.get("n")).trim(), cont = CONTAINERS.find(x => x.re.test(name)), ch = parseInt(fd.get("ch")) || 0, q = Math.max(1, +fd.get("q") || 1);
+    const kind = !fd.get("mag") ? ammoKind(name) : null;
+    if (kind) return addAmmo(at, kind, q * packCount(name));   // ammunition is counted one by one, in quivers and spare
+    await store.commit({ ["items/" + uid("i")]: { name, qty: q, at, loc: "carried", notes: String(fd.get("notes") || ""), important: !!fd.get("imp"), magic: !!fd.get("mag"), chargesMax: ch || null, charges: ch || null, unid: String(fd.get("unid") || "") || null, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0, bazaar: (catalogMatch(name) || {}).name || null } }, { label: "adding " + name, log: { kind: "item", keeperOnly: hiddenAt(at) || undefined, text: say("inv.added", { item: String(fd.get("unid") || "") || name, who: ownerName(at) }) } });
   }, "Add");
+  wireFacts(document.querySelector(".pop input[name=n]"), { notes: "notes", ch: "ch" }, document.getElementById("addHint"));
+}
+/* As a name is chosen, fill in what the Bazaar and the index know, without overwriting what was typed. */
+function wireFacts(inp, fields, hint) {
+  if (!inp) return;
+  const form = inp.form, filled = {};
+  const put = (k, v) => { const el = form.querySelector(`[name=${fields[k]}]`); if (!el || v == null || v === "") return; if (el.value === "" || filled[k] === el.value) { el.value = v; filled[k] = String(el.value); } };
+  const run = async () => {
+    const f = await itemFacts(inp.value); if (!f || (!f.found && !f.ammo && !f.cont)) { if (hint) hint.textContent = ""; return; }
+    put("notes", f.notes); put("ch", f.charges);
+    if (hint) hint.textContent = f.ammo ? `Ammunition: ${f.pack > 1 ? f.pack + " to a pack, " : ""}counted one by one. It fills a ${f.ammo === "arrow" ? "quiver" : f.ammo === "bolt" ? "bolt case" : (f.ammo === "ball" || f.ammo === "shot") ? "shot bag" : "container"} first, and the rest goes to spare.` : f.cont ? `A ${f.cont.cap}-round ${f.cont.holds === "gun" ? "shot bag, for balls or scattershot (one kind at a time)" : f.cont.holds + " container"}: ammunition added later fills it first.` : f.gun ? "A firearm: a gunsmith can fit it with one mod (Gunsmith... in the inventory)." : "";
+  };
+  inp.addEventListener("change", run); inp.addEventListener("input", () => { clearTimeout(inp._t); inp._t = setTimeout(run, 250); });
+}
+/* The gunsmith fits one mod to a gun, for good. It is paid for, and it changes the gun on the sheet. */
+export const gunOf = i => { const c = (CATALOG || []).find(x => x.name === i.bazaar) || catalogMatch(String(i.name).replace(/\s*\+\d+$/, "")); return c && c.gun ? c : null; };
+function gunsmithDialog(at, item) {
+  const g = gunOf(item);
+  if (!g) return toast(`${item.name} isn't a firearm the Bazaar knows, so the gunsmith can't work on it.`);
+  if (item.mod) return toast(`${item.name} already carries a mod (${item.mod}). A gun takes only one, and it's for good.`);
+  const fits = modsFor(g.name, g.note);
+  if (!fits.length) return toast("None of the gunsmith's mods fit that gun.");
+  const pid = purseId(at) || "party";
+  ask(`<h2>The Gunsmith</h2><p class="sub">${esc(item.name)}. A gun takes one mod, and every mod is permanent.</p>
+    <div class="choices">${fits.map((m, i) => `<label class="inline"><input type="radio" name="m" value="${i}" ${i ? "" : "checked"}> <b>${esc(m.name)}</b>, ${C.shells(m.price)}: <span class="mini">${esc(m.effect)}</span></label>`).join("")}</div>
+    <div class="grid"><label>Paid from</label><select name="purse">${allPurses().map(([k, n]) => `<option value="${esc(k)}" ${k === pid ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><label>Price paid (SH)</label><input type="number" name="p" min="0" placeholder="the market price"></div>`, fd => {
+    const m = fits[+fd.get("m")], paid = fd.get("p") === "" ? m.price : +fd.get("p");
+    payDialog(paid, fd.get("purse"), `a ${m.name.toLowerCase()} fitted to ${item.name}`, () => store.commit({ ["items/" + item.id + "/mod"]: m.name }, { label: "fitting a " + m.name.toLowerCase() }));
+  }, "Pay the gunsmith");
 }
 function sellDialog(at, items) {
   const pid = purseId(at) || "party";
-  ask(`<h2>Sell</h2><div class="dlist">${items.map(i => { const c = (CATALOG || []).find(x => x.name === i.bazaar); const hint = c && c.arms ? Math.floor(c.price * ruleNum("selling", "arms_and_armor", 0.5)) * (i.qty || 1) : null; return `<div class="drow">${esc(i.name)} x${i.qty || 1}${hint != null ? ` <span class="mini">(shops usually pay about ${C.shells(hint)})</span>` : ""}<div class="row"><label class="inline">Received (SH) <input type="number" name="r-${esc(i.id)}" min="0" value="${hint ?? ""}"></label></div></div>`; }).join("")}</div>
+  ask(`<h2>Sell</h2><div class="dlist">${items.map(i => { const c = (CATALOG || []).find(x => x.name === i.bazaar); const hint = c && c.arms ? Math.floor(c.price * (/engraved/i.test(i.mod || "") ? 1 : ruleNum("selling", "arms_and_armor", 0.5))) * (i.qty || 1) : i.worth ? i.worth * (i.qty || 1) : null; return `<div class="drow">${esc(i.name)} x${i.qty || 1}${hint != null ? ` <span class="mini">(shops usually pay about ${C.shells(hint)})</span>` : ""}<div class="row"><label class="inline">Received (SH) <input type="number" name="r-${esc(i.id)}" min="0" value="${hint ?? ""}"></label></div></div>`; }).join("")}</div>
     <div class="grid"><label>Coin goes to</label><select name="purse">${allPurses().map(([k, n]) => `<option value="${esc(k)}" ${k === pid ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`, fd => {
     const go2 = async () => {
       const to = fd.get("purse"); let got = 0; const u = {};

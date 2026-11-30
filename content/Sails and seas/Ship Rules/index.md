@@ -6,6 +6,8 @@ draft: false
 - [[#Order of Combat]]
 - [[#Step by Step]]
 
+A sea battle is a slow and terrible dance. Two ships circle for the wind, closing over long minutes, while the crews run out the guns and the captains read each other's sails like a gambler reads a face. Then comes the thunder: the broadside, the splintering rail, the grapnels and the boarders and the fire. A crew that knows its work can turn a losing fight in a single round, and a crew that doesn't can sink a fine ship in two.
+
 Ship combat in Oceana uses the Captains & Cannons rules. They sit on top of normal 5e combat, so everything your character can normally do still works. You just also get ways to help run the ship.
 
 - [[Basic Ship Rules]]: what the numbers on a ship mean

@@ -111,11 +111,33 @@ export function addIndexArms(items) {
   }
 }
 const armsFor = name => { if (!ARMS) return null; const n = lc(name).replace(/\s*\+\d+$/, "").trim(); return ARMS[n] || Object.values(ARMS).find(w => n.startsWith(lc(w.name))) || null; };
+/* A gunsmith's mod changes the gun: its ranges, its die, its properties. A mod the tools don't know
+   is shown with the gun so it isn't forgotten. */
+const DIE_UP = { d4: "d6", d6: "d8", d8: "d10", d10: "d12", d12: "d12" };
+export function withMod(w, mod) {
+  if (!w || !mod) return w;
+  const m = lc(mod), o = Object.assign({}, w);
+  let p = String(w.props || "");
+  const ranges = f => { p = p.replace(/\((\d+)\/(\d+)\)/, (x, a, b) => `(${Math.round(f * a / 5) * 5}/${Math.round(f * b / 5) * 5})`); };
+  const add = x => { if (!new RegExp("\\b" + x + "\\b", "i").test(p)) p = p ? p + ", " + x : x; };
+  const drop = x => { p = p.split(/,\s*/).filter(y => lc(y.trim()) !== x).join(", "); };
+  if (/rifled/.test(m)) ranges(1.5);
+  else if (/rain lock/.test(m)) add("sure-fire");
+  else if (/cut-?down/.test(m)) { ranges(0.5); add("close quarters"); }
+  else if (/wide bore/.test(m)) p = p.replace(/scatter \((\d+)-ft/i, (x, a) => `scatter (${+a + 5}-ft`);
+  else if (/heavy bore/.test(m)) { o.dice = String(w.dice).replace(/d(4|6|8|10|12)\b/, d => DIE_UP[d] || d); drop("light"); add("heavy"); }
+  else if (/double barrel/.test(m)) { drop("light"); add("heavy"); add("double barrel (a second shot once per turn, ignoring loading)"); }
+  else if (/engraved/.test(m)) add("engraved (+1 Charisma (Intimidation) while drawn)");
+  else add(mod);
+  if (/rifled|rain lock|cut-?down|wide bore|heavy bore/.test(m)) add(lc(mod));
+  o.props = p; o.mod = mod;
+  return o;
+}
 const magicOf = name => { const m = String(name).match(/\+(\d)\b/); return m ? +m[1] : 0; };
 export function carriedAttacks(s) {
   const out = [];
   for (const i of itemsAt("pc:" + s.id).filter(i => i.worn)) {
-    const w = armsFor(i.name); if (!w) continue;
+    const w = withMod(armsFor(i.name), i.mod); if (!w) continue;
     const props = lc(w.props), ranged = /ammunition|range/.test(props) && !/thrown/.test(props), finesse = /finesse/.test(props);
     const set = (s.atk || {})[i.id] || {};
     const best = mod(s.scores.str) >= mod(s.scores.dex) ? "str" : "dex";
@@ -243,7 +265,7 @@ function mainTab(s, el, { p, ex, exp, lowHp }) {
   el.querySelectorAll("[data-fire]").forEach(b => b.onclick = async () => {
     const a = atks.find(x => x.id === b.dataset.fire); const g = (s.guns || {})[a.id] || {};
     if (a.loading && g.unloaded) return toast("It needs reloading first.");
-    const kind = /crossbow/i.test(a.name) ? "bolt" : /blowgun/i.test(a.name) ? "needle" : /sling/i.test(a.name) ? "sling" : a.gun ? "ball" : "arrow";
+    const kind = /crossbow/i.test(a.name) ? "bolt" : /blowgun/i.test(a.name) ? "needle" : /sling/i.test(a.name) ? "sling" : a.gun ? (/scatter/i.test(a.props || "") ? "shot" : "ball") : "arrow";
     const ok = await fireOne("pc:" + s.id, kind);
     if (ok && a.loading) save(s.id, { ["guns/" + a.id + "/unloaded"]: true }, "firing");
   });

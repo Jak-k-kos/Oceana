@@ -10,7 +10,12 @@ draft: false
 - [[#Hirelings]]
 - [[#Passage and Freight]]
 
-Market prices in shells (SH). What you actually pay is down to haggling, and prices run higher or lower from island to island. Anything made or served for you costs more than buying the raw goods from [[Provisions]]. 
+Lanterns swing above the tavern doors, the smell of fish stew drifts down to the water, and somewhere a fiddle is losing an argument with a drunken chorus. Port of Call is everything a port offers a crew once the lines are made fast: a hot meal and a hard bench, a bed that doesn't roll with the swell, a berth for the ship and a watch to keep her, and willing hands for hire. For a coin or two more, there's passage to wherever the next tide is bound.
+
+- **Prices:** Every price here is a market price in shells (SH). What you actually pay comes down to haggling, and prices run higher or lower from island to island. See [[Shops, Shells And Survival/The Bazaar/index#Market Prices and Haggling|Haggling]].
+
+Anything made or served for you costs more than buying the raw goods from [[Provisions]].
+
 # Meals
 Every port has somewhere to eat, from a dockside fish stall to a captain's dining hall. These are the going prices at the taverns, inns and cookhouses ashore. Each meal counts as 1 food ration.
 
@@ -26,6 +31,8 @@ Every port has somewhere to eat, from a dockside fish stall to a captain's dinin
 A wealthy or aristocratic meal can be a recipe from the [[Shops, Shells And Survival/Recipe Book/index|Recipe Book]], if the kitchen knows it. Wealthy kitchens cook Easy and Normal recipes, and aristocratic kitchens cook Hard and Master recipes. The kitchen's skill decides how good it turns out.
 - **Price:** the meal's price, or twice the recipe's ingredient cost per serving, whichever is higher.
 - The effect works the same as a meal you cook yourself, including only benefiting from one meal at a time.
+
+See the [[Shops, Shells And Survival/Recipe Book/index#The Tavern Menu|Tavern Menu]] for every dish the great kitchens serve and its price.
 
 %%DM: Roll a d10 for the meal. 1-2: no effect. 3-7: first effect. 8-9: first and second effects. 10: all three effects.%%
 
@@ -88,6 +95,8 @@ Docking includes the harbor's night watch. While a ship is docked, the harbor is
 | Dry dock materials | 1,000 SH per day |
 | Shipwright | 300 SH per day |
 
+Ship weapons and upgrades are bought through the harbormaster. See [[Ship Weapons]] and [[Ship Upgrades]].
+
 Dry dock repairs follow the [[Damage and Repair#Long-Term Repairs|Long-Term Repairs]] rules. Materials are always needed. A shipwright is only needed if your own crew isn't doing the work.
 
 # Hirelings
@@ -98,6 +107,7 @@ Wages are per day. Food isn't included.
 | Laborer | 20 SH |
 | Ordinary sailor | 20 SH |
 | Able sailor (proficient with water vehicles) | 40 SH |
+| Marine (armed and armored for boarding and defense) | 60 SH |
 | Specialist (gunner, carpenter, cook, surgeon) | 100 SH |
 | Navigator | 150 SH |
 | Captain | 200 SH |

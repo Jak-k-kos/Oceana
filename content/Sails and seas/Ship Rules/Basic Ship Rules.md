@@ -8,7 +8,7 @@ Back to [[Sails and Seas/Ship Rules/index|Ship Rules]]
 - [[#Size]]
 - [[#Properties]]
 
-Every ship has a stat block. Here's what each entry means.
+Every ship has a character of her own. Some are quick and nervous, some slow and stubborn, and some will carry a crew through a hurricane that would have broken a lesser hull in half. Sailors read a ship the way a horse trader reads a horse: by the depth of her hold, the thickness of her timbers and how many hands it takes to sail her. Here is what each line of a ship's measure means.
 
 # Ship Statistics
 **Armor Class (AC):** Works exactly like a creature's AC. Attack rolls against the ship have to beat it.

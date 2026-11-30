@@ -11,6 +11,8 @@ Back to [[Sails and Seas/Ship Rules/index|Ship Rules]]
 - [[#Crew Members]]
 - [[#Fire]]
 
+Every sailor knows the sounds of a ship in pain: the crack of a hull plank giving way, the groan of a strained keel, the hiss and rush of the sea coming in where it shouldn't. A ship can take a terrible beating and still limp home, if her crew is quick with the pumps, the patches and the fire buckets. But the sea is patient, and a hull left to sink will sink.
+
 # Hull Points
 Hull Points work like a creature's Hit Points, with two big differences.
 - **Damage keeps counting past 0.** A ship's Hull Points can drop as low as negative half its maximum. (A ship with 100 max HP can drop to -50.)

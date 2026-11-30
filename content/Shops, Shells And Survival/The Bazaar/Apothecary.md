@@ -7,11 +7,15 @@ draft: false
 - [[#Healing]]
 - [[#Disease and Poison]]
 - [[#Draughts and Tinctures]]
+- [[#Folk Remedies]]
 - [[#Physician's Services]]
 - [[#Behind the Counter]]
 - [[#Poisons]]
 
-Medicines, remedies and the tools of the healing trade. Their ingredients come from far-off islands and deep water, so none of it comes cheap. Market prices in shells (SH). What you actually pay is down to haggling, and prices run higher or lower from island to island.
+Dried herbs hang in bundles from the beams, and the shelves glitter with stoppered jars of powders, oils and things best left unnamed. The apothecary keeps the remedies of the healing trade, and a few of its darker arts. Their ingredients come from far-off islands and the deep water, gathered at no small risk, so none of it comes cheap. Every crew that sails far from port learns sooner or later that a full medicine chest is worth its weight in shells.
+
+- **Prices:** Every price here is a market price in shells (SH). What you actually pay comes down to haggling, and prices run higher or lower from island to island. See [[Shops, Shells And Survival/The Bazaar/index#Market Prices and Haggling|Haggling]].
+- **Selling:** Merchants buy for less than they sell, since the difference is how they make their living. Expect to be offered less than the prices listed here. Used gear usually fetches about half its price. See [[Shops, Shells And Survival/The Bazaar/index#Selling|Selling]].
 
 **Using draughts.** Drinking or applying a draught on yourself takes a bonus action. Using one on another creature takes an action. You can be under the effects of only two draughts or tinctures at a time. If you take a third, the oldest one ends.
 
@@ -22,6 +26,7 @@ Medicines, remedies and the tools of the healing trade. Their ingredients come f
 | Herbalism kit | 950 SH | |
 | Alchemist's supplies | 4,800 SH | |
 | Poisoner's kit | 4,800 SH | |
+| Holy water (flask) | 2,400 SH | Blessed at a temple. As an action, splash it on a creature within 5 feet or throw it up to 20 feet as a ranged attack. A fiend or undead takes 2d6 radiant damage. |
 
 # Healing
 | Item | Price | Effect |
@@ -29,9 +34,9 @@ Medicines, remedies and the tools of the healing trade. Their ingredients come f
 | Sailor's tonic | 48 SH | Lets you spend Hit Dice at the end of a short rest without a healer's kit. Each die you roll costs 2 Hit Dice. |
 | Restorative tonic | 240 SH | When you spend Hit Dice at the end of a short rest, add 1d4 to each die. |
 | Strong restorative | 720 SH | As the tonic, but add 1d6 to each die. |
-| Bracing draught | 240 SH | Gain 1d8 temporary hit points until your next short rest. |
-| Stalwart draught | 720 SH | Gain 2d8 + 2 temporary hit points until your next short rest. |
-| Ironblood elixir | 2,400 SH | Gain 4d8 + 4 temporary hit points until your next short rest. |
+| Bracing draught | 240 SH | Gain 1d8 temporary hit points for one day. |
+| Stalwart draught | 720 SH | Gain 2d8 + 2 temporary hit points for one day. |
+| Ironblood elixir | 2,400 SH | Gain 4d8 + 4 temporary hit points for one day. |
 | Bloodstop powder | 950 SH | As an action, pack it into a dying creature's wounds. It becomes stable and regains 1 hit point. |
 | Valerian draught | 2,400 SH | Removes 1 level of exhaustion. Doesn't work on exhaustion from a disease. You can only benefit from one per long rest. |
 | Poppy tincture | 480 SH | For 8 hours, ignore the effects of your highest level of exhaustion. You have disadvantage on Wisdom (Perception) checks for the duration. |
@@ -39,9 +44,9 @@ Medicines, remedies and the tools of the healing trade. Their ingredients come f
 # Disease and Poison
 | Item                     | Price    | Effect                                                                                                     |
 | ------------------------ | -------- | ---------------------------------------------------------------------------------------------------------- |
-| Chalk and ginger draught | 140 SH   | Eases Bilge Flux. You need only 1 water ration a day until your next short rest.                           |
-| Bitter mint tonic        | 140 SH   | Eases Rot Gut. Food you eat counts as a ration until your next short rest. You still can't spend Hit Dice. |
-| Warming oil              | 190 SH   | Eases Fish Fever. You lose its disadvantage until your next short rest.                                    |
+| Chalk and ginger draught | 140 SH   | Eases Bilge Flux. For one day, you need only 1 water ration instead of 2.                           |
+| Bitter mint tonic        | 140 SH   | Eases Rot Gut. Food you eat counts as a ration for one day. You still can't spend Hit Dice. |
+| Warming oil              | 190 SH   | Eases Fish Fever. You lose its disadvantage for one day.                                    |
 | Theriac                  | 4,800 SH | A famous cure-all of dozens of ingredients. You automatically succeed on your next save against a disease. |
 | Cure-all pills           | 24 SH    | Sold as a cure for anything that ails you.                                                                 |
 | Leech jar                | 48 SH    | Ten minutes with the leeches ends the poisoned condition, but you take 1d4 damage.                         |
@@ -123,11 +128,25 @@ Most islands sell poison openly, for rats, sharks and pests. Some ban the worst 
 
 %%DM: Each island decides what's legal. A ban turns a poison into Black Market stock at twice the price. Treat poison and antitoxin in this note work against all of these. DMG names: lionfish venom = basic poison (PHB), pufferfish liver = assassin's blood, sea snake venom = serpent venom, cone snail venom = drow poison, blue-ring slime = crawler mucus, squid-ink smoke = malice, slow tide = pale tincture, lotus smoke = essence of ether, man-o'-war oil = oil of taggit, black sulfur = burnt othur fumes, dead calm = torpor, stonefish venom = wyvern poison, drowned man's tears = midnight tears, leviathan venom = purple worm poison.%%
 
+# Folk Remedies
+Every apothecary keeps a shelf the learned ones pretend not to see, stocked with remedies the docks swear by and the physicians do not. Whether any of them work is between the buyer and the tide. All of them are made from thinking creatures, and all of them are Controversial.
+
+| Item | Price | Notes | Tags |
+| --- | --- | --- | --- |
+| Kuo-toa eye poultice | 380 SH | Pressed to the temples, it's said to draw out madness and night terrors. | Controversial |
+| Powdered siren tongue (pinch) | 1,450 SH | Stirred into honey and swallowed before a performance, for a voice like hers. | Controversial |
+| Sea elf blood (vial) | 1,900 SH | A drop in a newborn's first bath is said to keep the child from ever drowning. | Controversial |
+| Sea elf ear tonic (bottle) | 2,400 SH | Sea elf ears steeped in wine, said to slow the years. | Controversial |
+| Selkie hair philter (vial) | 2,400 SH | An aphrodisiac, said to stir the same unbreaking devotion a selkie gives its mate. | Controversial |
+| Triton's nerve (twist) | 480 SH | Ground triton ear, taken in rum before a boarding, for a triton's nerve. | Controversial |
+
+%%DM: None of these do anything. They are superstition, sold on rumor.%%
+
 # Physician's Services
 | Service | Price | Effect |
 | --- | --- | --- |
 | Tending | 480 SH | A physician tends your wounds during a short rest in port. Counts as a healer's kit use, and every Hit Die you spend heals its maximum instead of being rolled. |
-| Convalescence, per day | 480 SH | A physician cares for you through a long rest in port, all 3 days. You regain all spent Hit Dice, lose 2 levels of exhaustion instead of 1, and have advantage on every disease save during the rest. |
+| Treat disease | 100 SH | Once a day. The physician treats one disease, and you make its save again with advantage. One success cures it outright. Exhaustion it already caused stays until a long rest. A healer's kit doesn't add to it. |
 | Treat poison | 240 SH | Ends the poisoned condition and any ongoing poison or venom. |
 | Identify a substance | 140 SH | Learn what a draught, poison, drug or potion is, and whether it's real. |
 | Examine a body | 240 SH | Learn the cause of death, roughly when it happened, and whether poison was involved. |
@@ -136,7 +155,7 @@ Most islands sell poison openly, for rats, sharks and pests. Some ban the worst 
 | Fit a glass eye | 1,450 SH | A cosmetic replacement for a lost eye. |
 | Pull a tooth | 19 SH | |
 
-A ship's surgeon hired at [[Port of Call#Hirelings|Port of Call]] uses your healer's kits for you and rolls Hit Dice as normal. Tending and convalescence need a physician's full surgery ashore.
+A ship's surgeon hired at [[Port of Call#Hirelings|Port of Call]] uses your healer's kits for you and rolls Hit Dice as normal. Tending and treating disease need a physician's full surgery ashore.
 
 # Behind the Counter
 | Item                | Price        | Notes                                                                                                                                                                          |

@@ -12,13 +12,14 @@ draft: false
 - [[#Special Wines]]
 - [[#Livestock]]
 
-Market prices in shells (SH). What you actually pay is down to haggling, and prices run higher or lower from island to island.
+Fish still slapping in the baskets, barrels of biscuit stacked like cannonballs, strings of garlic and peppers drying beneath the awnings, and goats bleating in their pen at the end of the quay: the provision market is the loudest corner of any port, and the one no captain can afford to skip. Food is scarce across the drowned world, and every island guards its harvest closely. A crew that sails with a full larder sails with a fortune beneath its feet. Here is everything that can be eaten or drunk, from a single loaf to a hold full of salted beef, along with the beasts that walk aboard on their own legs.
 
-- **Single:** one loose unit. Recipes use these units.
-- **Rations:** a ration is one creature's food for a day. Items marked 0 rations add flavor, not food.
-- **Cargo:** goods shipped in the hold are bought by the cargo unit. Every cargo unit takes up 1/5 ton of a ship's Tonnage (5 per ton). Loose supplies don't count toward Tonnage until they add up to a full cargo unit.
+- **Prices:** Every price here is a market price in shells (SH). What you actually pay comes down to haggling, and prices run higher or lower from island to island. See [[Shops, Shells And Survival/The Bazaar/index#Market Prices and Haggling|Haggling]].
+- **Selling:** Merchants buy for less than they sell, since the difference is how they make their living. Expect to be offered less than the prices listed here. Used gear usually fetches about half its price. See [[Shops, Shells And Survival/The Bazaar/index#Selling|Selling]].
+- **Cargo:** Single is one loose unit, and Cargo is one cargo unit. Every cargo unit takes up 1/5 ton of a ship's Tonnage (5 per ton). Loose goods don't count toward Tonnage until they add up to a full cargo unit. Anything sold one at a time takes no room unless its Tags give a Weight.
+- **Tags:** Tags tell [[The Ships Larder|the Ship's Larder]] about anything special. Most rows have none.
+- **Rations:** a ration is one creature's food for a day. Items marked 0 rations add flavor, not food. Recipes count their ingredients in Single units.
 - **Keep and Properties** are explained under [[House Rules#Spoilage|Spoilage]]. A perishable's Keep is how many days it lasts, counting the day it was bought.
-- **Tags** tell the Ship's Larder about anything special. Most rows have none.
 
 # Fresh Food
 | Item | Single | Price | Cargo (1/5 ton) | Cargo Price | Keep | Properties | Tags |
@@ -31,7 +32,15 @@ Market prices in shells (SH). What you actually pay is down to haggling, and pri
 | Mutton | 2 lb (1 ration) | 12 SH | Crate (150 rations) | 1,620 SH | 3 days | Perishable, Fishy | |
 | Beef | 2 lb (1 ration) | 16 SH | Crate (150 rations) | 2,160 SH | 3 days | Perishable, Fishy | |
 | Sea turtle | 2 lb (1 ration) | 40 SH | Crate (150 rations) | 5,400 SH | 2 days | Perishable, Fishy | |
+| Whale meat | 2 lb (1 ration) | 6 SH | Crate (150 rations) | 810 SH | 2 days | Perishable, Fishy |  |
+| Squid | 2 lb (1 ration) | 4 SH | Crate (150 rations) | 540 SH | 1 day | Perishable, Fishy |  |
+| Venison | 2 lb (1 ration) | 20 SH | Crate (150 rations) | 2,700 SH | 3 days | Perishable, Fishy |  |
+| Reptile meat | 2 lb (1 ration) | 8 SH | Crate (150 rations) | 1,080 SH | 2 days | Perishable, Fishy |  |
+| Monkey meat | 2 lb (1 ration) | 8 SH | Crate (150 rations) | 1,080 SH | 2 days | Perishable, Fishy |  |
 | Eggs | Dozen (1 ration) | 10 SH | Crate (100 dozen) | 900 SH | d8 | Delicate, Rancid | |
+| Turtle eggs | Dozen (1 ration) | 24 SH | Crate (100 dozen) | 2,160 SH | d6 | Delicate, Rancid |  |
+| Reptile eggs | Dozen (1 ration) | 12 SH | Crate (100 dozen) | 1,080 SH | d6 | Delicate, Rancid |  |
+| Seabird eggs | Dozen (1 ration) | 14 SH | Crate (100 dozen) | 1,260 SH | d6 | Delicate, Rancid |  |
 | Vegetables | 3 lb (1 ration) | 3 SH | Crate (100 rations) | 270 SH | d6 | Delicate, Rancid | |
 | Green beans | 2 lb (1 ration) | 3 SH | Crate (150 rations) | 405 SH | d6 | Delicate, Rancid | |
 | Garlic | 1 head (0 rations) | 1 SH | Crate (500 heads) | 450 SH | d12 | Hardy, Rancid | |
@@ -67,6 +76,7 @@ Market prices in shells (SH). What you actually pay is down to haggling, and pri
 | Salted chicken | 1 ration | 14 SH | Barrel (150 rations) | 1,890 SH | d20 | Preserved, Fishy | |
 | Salted goat | 1 ration | 14 SH | Barrel (150 rations) | 1,890 SH | d20 | Preserved, Fishy | |
 | Salted mutton | 1 ration | 16 SH | Barrel (150 rations) | 2,160 SH | d20 | Preserved, Fishy | |
+| Salted venison | 1 ration | 24 SH | Barrel (150 rations) | 3,240 SH | d20 | Preserved, Fishy |  |
 | Pickled vegetables | 3 lb (1 ration) | 5 SH | Crate (100 rations) | 450 SH | d20 | Preserved, Rancid | |
 | Pickled cucumber | 1 cucumber (1/4 ration) | 2 SH | Crate (400 cucumbers) | 720 SH | d20 | Preserved, Rancid | |
 | Pickled watermelon | 1 melon (1 ration) | 5 SH | Crate (20 melons) | 90 SH | d20 | Preserved, Rancid | |
@@ -79,7 +89,7 @@ Market prices in shells (SH). What you actually pay is down to haggling, and pri
 | Dried plantain | 1 plantain (1/4 ration) | 2 SH | Crate (400 plantains) | 720 SH | d20 | Preserved, Rancid | |
 
 # Preserving
-What would spoil may be made to last, if a crew has the means and the patience. Fresh meat is packed in salt, vegetables and their kin are put up in vinegar, and fruit is laid out on deck for the sun and wind to cure. See [[House Rules#Spoilage|Spoilage]] for how long each keeps.
+What would spoil may be made to last, if a crew has the means and the patience. Fresh meat is packed in salt, vegetables and their kin are put up in vinegar, and fruit and squid are laid out on deck for the sun and wind to cure. See [[House Rules#Spoilage|Spoilage]] for how long each keeps.
 
 - **Salt:** done while the meat has more than a day of freshness left, it keeps on a d20. Salted on its last day, only a d12.
 - **Pickle:** done while the food still keeps as well as the day it was bought, it keeps on a d20. Once it has begun to slip, only a d12. Food that is already turning cannot be pickled.
@@ -94,6 +104,8 @@ What would spoil may be made to last, if a crew has the means and the patience. 
 | Goat | Salt | 1 lb salt per ration | Salted goat |
 | Mutton | Salt | 1 lb salt per ration | Salted mutton |
 | Beef | Salt | 1 lb salt per ration | Salted beef |
+| Whale meat | Salt | 1 lb salt per ration | Smoked whale meat |
+| Venison | Salt | 1 lb salt per ration | Salted venison |
 | Vegetables | Pickle | 1 flask vinegar per ration | Pickled vegetables |
 | Cucumber | Pickle | 1 flask vinegar per ration | Pickled cucumber |
 | Watermelon | Pickle | 1 flask vinegar per ration | Pickled watermelon |
@@ -104,6 +116,7 @@ What would spoil may be made to last, if a crew has the means and the patience. 
 | Apple | Dry | Nothing | Dried apple |
 | Citrus | Dry | Nothing | Dried citrus |
 | Plantain | Dry | Nothing | Dried plantain |
+| Squid | Dry | Nothing | Dried squid or cuttlefish |
 
 Sea turtle, alas, does not take kindly to the salt barrel.
 
@@ -169,7 +182,7 @@ Drinks sold by the gallon count as water rations. Bottles hold about a fifth of 
 **Coffee and tea** are brewed from the [[Shops, Shells And Survival/Recipe Book/index#Brews|Recipe Book]]. A day's brew makes 1 pot of 4 mugs.
 
 ## Special Wines
-Two rare wines are prized for more than their taste. Their effects last until the end of your next short rest.
+Two rare wines are prized for more than their taste. Their effects last for one day.
 
 | Wine | Effect |
 | --- | --- |

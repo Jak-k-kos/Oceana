@@ -96,14 +96,19 @@ dc = 10
 per_success = 2
 
 [upgrades]
-; Ship upgrades the helpers know about: name = effects
+; Ship upgrades the helpers know about, as Ship Upgrades describes them: name = effects
 ; effects: sail +N (to Sail checks), sail_dc +N, init +N, ac +N, threshold +N, figurehead, deck_grip
-Improved Sails = sail +2
+; What hangs on the ship's traits (agile, cumbersome), and new hull dice or sail stations, are the Keeper's
+; to set on her stat block; these are only the plain numbers.
+Improved Sails = sail_dc +2
 Deck Grip = deck_grip
 Inspiring Figurehead = figurehead
-Oak Doubling = threshold +5; init -2; sail_dc +2
-Iron Strapping = ac +1
-Copper Sheathing = init +2
+Double Reinforcement = threshold +10; init -2
+Iron Straps = ac +2; init -2
+Slick Sheeting = init +3; ac -1
+Thickened Body = init -1
+Added Masts/Added burners = threshold -5
+Gun Deck Expansion = threshold -5
 
 [renamed]
 ; old item id = new item id, so renamed Bazaar rows keep the goods already aboard
@@ -166,3 +171,13 @@ max = 5
 [spell_recovery]
 ; on a short rest: slots with combined levels up to half the character level (rounded up), none of this level or higher
 below_level = 6
+
+[harvest]
+; meat a harvested creature gives, by size (House Rules, Harvesting), and how many lb make a ration
+tiny = 1d4
+small = 1d6+10
+medium = 3d10+30
+large = 8d10+50
+huge = 12d10+100
+gargantuan = 20d10+400
+lb_per_ration = 2

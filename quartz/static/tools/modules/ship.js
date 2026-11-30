@@ -14,7 +14,7 @@ import { isKeeper } from "../core/keeper.js";
 import { go } from "../core/app.js";
 import { fetchPage } from "../core/bazaar.js";
 import { SITE_BASE } from "../config.js";
-import { place, peopleAt, personName, crewAboard, PLACE_EXTRAS } from "./people.js";
+import { place, peopleAt, personName, crewAboard, berthWarn, PLACE_EXTRAS } from "./people.js";
 import { ammoItem, ammoAboard, fireFromHold } from "./larder.js";
 
 /* ---------------- Reading a ship's note and the Ship Weapons note ----------------
@@ -25,7 +25,10 @@ export function pageToText(doc) {
     for (const n of el.children) {
       const t = n.tagName;
       if (/^H[1-6]$/.test(t)) out.push("#".repeat(+t[1]) + " " + clean(n.textContent));
-      else if (t === "P") out.push(clean(n.innerText || n.textContent).replace(/\n/g, "\n"));
+      else if (t === "P") { // a paragraph keeps its lines: Quartz writes them with <br>, plain markdown with newlines
+        const c = n.cloneNode(true); c.querySelectorAll("br").forEach(b => b.replaceWith("\n"));
+        for (const line of String(c.textContent).split("\n")) if (clean(line)) out.push(clean(line));
+      }
       else if (t === "UL" || t === "OL") for (const li of n.children) out.push("* " + clean(li.textContent));
       else if (t === "TABLE") for (const tr of n.querySelectorAll("tr")) out.push("| " + [...tr.children].map(c => clean(c.textContent)).join(" | ") + " |");
       else if (t === "HR") out.push("***");
@@ -75,7 +78,8 @@ export function readShipNote(text) {
   if ((m = g(/Damage Threshold:\s*(\d+)/i))) st.threshold = +m[1];
   if ((m = g(/^Weapon Slots:\s*(\d+)/im))) st.slots = +m[1];
   if ((m = g(/Crew Members:\s*(\d+)\s*\/\s*(\d+)/i))) { st.minCrew = +m[1]; st.maxCrew = +m[2]; }
-  if ((m = g(/^Tonnage:\s*([\d.,]+)/im))) st.tons = num(m[1]);
+  if ((m = g(/Passengers:\s*([\d,]+)/i))) st.passengers = num(m[1]);
+  if ((m = g(/^Tonnage:\s*([\d.,]+(?:\s*\/\s*\d+)?)/im))) { const f = m[1].replace(/,/g, "").match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+)$/); st.tons = f ? +f[1] / +f[2] : num(m[1]); } // "3/5" is three fifths of a ton
   // The little table: Initiative | Sail Stations | Speed Unit | Max Speed | Travel Speed
   const rows = t.split(/\n/).filter(l => /^\s*\|/.test(l)).map(l => l.replace(/<[^>]+>/g, "").split("|").slice(1, -1).map(c => c.trim()));
   const hi = rows.findIndex(r => r.some(c => /^speed unit$/i.test(c)));
@@ -93,6 +97,8 @@ export function readShipNote(text) {
   st.props.cumbersome = /###\s*Cumbersome/i.test(props);
   st.props.agile = /###\s*Agile/i.test(props);
   st.props.mixed = /###\s*Mixed Propulsion/i.test(props);
+  // Oars: a Mixed Propulsion (Oars) ship, or one whose description rows her (the Rowboat)
+  st.props.oars = /###\s*Mixed Propulsion\s*\(\s*Oars?\s*\)/i.test(props) || /^\s*Desc:.*\boars?\b/im.test(t);
   const ip = props.match(/###\s*Independent Propulsion\s*\((\d+)/i); st.props.independent = ip ? +ip[1] : 0;
   if (/Installed Weapons/i.test(t)) st.weapons = readWeapons(t);
   const up = (t.split(/#\s+Purchased Upgrades/i)[1] || "");
@@ -109,7 +115,7 @@ async function weaponBook() {
   } catch (x) { }
   return WEAPON_BOOK || [];
 }
-async function shipTypeNote(typeName) {
+export async function shipTypeNote(typeName) {
   try {
     const ci = await (await fetch(SITE_BASE + "static/contentIndex.json", { cache: "no-cache" })).json();
     const e = Object.entries(ci).find(([, v]) => /ship types\//i.test(v.filePath || "") && lc(v.title || "") === lc(typeName));
@@ -153,6 +159,8 @@ function sailDC(pid, r) {
   const st = stats(pid), fx = upgradeFx(pid), grip = fx.deck_grip ? ruleNum("sail", "deck_grip_reduction", 1) : 0;
   let dc = ruleNum("sail", "dc", 10) + (st.props && st.props.cumbersome ? ruleNum("sail", "cumbersome", 5) : 0) + (fx.sail_dc || 0);
   const parts = [];
+  if (st.props && st.props.cumbersome) parts.push(`cumbersome +${ruleNum("sail", "cumbersome", 5)}`);
+  if (fx.sail_dc) parts.push(`upgrades ${fx.sail_dc > 0 ? "+" : ""}${fx.sail_dc}`);
   for (const [name, v] of Object.entries(ruleSection("sail_dc"))) {
     if (!(r.ticks || {})[name]) continue;
     // a rise in [sail_dc] may also be a fall (a following sea = -2); Deck Grip only eases rises
@@ -184,7 +192,20 @@ function sailResult(pid, r) {
 /* ---------------- The page ----------------
    The page is drawn afresh whenever anything changes; what's half-filled in the Fire panel is kept here. */
 const FIRE = {};
+/* A ship's own note can open straight to her: #/ship/<her id> or #/ship/<her name> */
+export function shipByName(arg) {
+  if (place(arg)) return arg;
+  const norm = x => lc(String(x || "")).replace(/^the\s+/, "").replace(/\s+/g, " ").trim(), want = norm(arg);
+  const hits = Object.entries(store.get("places") || {}).filter(([, p]) => p && p.kind === "ship" && !p.scuttled && norm(p.name) === want);
+  const real = hits.filter(([, p]) => !p.test);
+  return ((real.length ? real : hits)[0] || [])[0] || arg;
+}
+export function noteLink(pid) {
+  const url = SITE_BASE + "static/tools/index.html#/ship/" + encodeURIComponent(place(pid).name);
+  return `<iframe src="${url}" width="100%" height="1400" style="border:none;border-radius:10px;" title="${place(pid).name}"></iframe>\n\nIf her papers will not open here, they wait for you on <a href="${url}" data-router-ignore="true">their own page</a>.`;
+}
 function shipPage(pid, el) {
+  pid = shipByName(pid);
   const pl = place(pid);
   if (!pl || pl.kind !== "ship") { el.innerHTML = `<div class="card"><p class="note">That ship isn't in the Register.</p></div>`; return; }
   const st = stats(pid), r = roundOf(pid), cb = crewAboard(pid), fx = upgradeFx(pid), acts = actors(pid);
@@ -215,11 +236,13 @@ function shipPage(pid, el) {
       <div class="stat"><b>${st.speedUnit != null ? st.speedUnit + " ft" : "-"}</b><span>Speed Unit, max ${st.maxSpeed != null ? st.maxSpeed + " ft" : "-"}${st.maxSpeedNote ? " (" + esc(st.maxSpeedNote) + ")" : ""}</span></div>
       <div class="stat"><b>+${cb.bonus}</b><span>Crew Bonus: ${cb.able} able crew${cb.max ? ` of ${cb.max} at most` : ""} for ${cb.pcs} PC${cb.pcs === 1 ? "" : "s"}${cb.leftover ? `, ${cb.leftover} on their own` : ""}</span></div>
     </div>
-    <div class="row"><button class="sm" id="hullMinus">Damage</button><button class="sm" id="hullPlus">Repair</button>${isKeeper() ? `<button class="sm" id="statBtn">Her stat block</button>` : ""}<button class="sm danger" id="newRound">A new round</button></div>
+    <div class="row"><button class="sm" id="hullMinus">Damage</button><button class="sm" id="hullPlus">Repair</button>${isKeeper() ? `<button class="sm" id="statBtn">Her stat block</button><button class="sm" id="noteBtn" title="An embed for her own note in the vault, opening straight to this page">Link for her note</button>` : ""}<button class="sm danger" id="newRound">A new round</button></div>
+    <div class="row"><button class="sm" id="mountBtn">Mount a weapon...</button><button class="sm" id="refitBtn">Refit with an upgrade...</button></div>
+    ${toArr(st.weapons).length ? `<p class="mini">Weapons: ${esc(toArr(st.weapons).map(w => w.name + (w.side ? " (" + w.side + ")" : "")).join(", "))}</p>` : ""}
     ${upgrades(pid).length ? `<p class="mini">Upgrades: ${esc(upgrades(pid).join(", "))}</p>` : ""}</div>
 
   <div class="card"><h3>Sail</h3>
-    ${(() => { const c = crewAboard(pid), aboard = c.pcs + c.able; return st.minCrew && aboard < st.minCrew ? `<p class="warn">She needs at least ${st.minCrew} hands to sail; ${aboard} ${aboard === 1 ? "is" : "are"} aboard and able.</p>` : ""; })()}
+    ${(() => { const c = crewAboard(pid), aboard = c.pcs + c.able; return (st.minCrew && aboard < st.minCrew ? `<p class="warn">She needs at least ${st.minCrew} hands to sail; ${aboard} ${aboard === 1 ? "is" : "are"} aboard and able.</p>` : "") + berthWarn(pid); })()}
     <div class="row"><label class="inline">Wind <select id="wind">${["dead", "light", "medium", "heavy"].map(w => `<option value="${w}" ${(r.wind || "light") === w ? "selected" : ""}>${w[0].toUpperCase() + w.slice(1)}</option>`).join("")}</select></label>
       <label class="inline" title="Raise or lower the DC for anything else at sea (use a minus to lower it)">Other +/- <input type="number" id="custom" min="-20" max="20" value="${+r.custom || 0}" style="width:58px"></label></div>
     <div class="choices">${tickRows}</div>
@@ -302,11 +325,14 @@ function wire(pid, el, acts, st, r, fx, cb, weapons) {
   }, sign < 0 ? "Take it" : "Mend her");
   $("hullMinus").onclick = () => hullChange(-1); $("hullPlus").onclick = () => hullChange(1);
   if ($("statBtn")) $("statBtn").onclick = () => statDialog(pid);
+  if ($("noteBtn")) $("noteBtn").onclick = async () => { const t = noteLink(pid); try { await navigator.clipboard.writeText(t); toast("Copied. Paste it into her note in the vault."); } catch (e) { ask(`<h2>For Her Note</h2><p class="sub">Paste this into her note in the vault.</p><textarea rows="6" readonly>${esc(t)}</textarea>`, () => { }, "Done"); } };
+  $("mountBtn").onclick = () => mountDialog(pid);
+  $("refitBtn").onclick = () => refitDialog(pid);
   // Fire
   if (weapons.length) {
     const fill = () => {
       const w = weapons[+$("weapon").value] || {};
-      $("ammo").innerHTML = toArr(w.ammo).map((a, i) => { const id = ammoItem(pid, a.name), n = ammoAboard(pid, id); return `<option value="${i}">${esc(a.name)}${id ? ` (${fmt(n)} aboard)` : " (not a hold item)"}</option>`; }).join("");
+      $("ammo").innerHTML = toArr(w.ammo).map((a, i) => { const id = ammoItem(pid, a.name), n = ammoAboard(pid, id); return `<option value="${i}">${esc(a.name)}${id ? ` (${fmt(n)} aboard)` : /weapon attack/i.test(a.name) ? "" : " (not a hold item)"}</option>`; }).join("");
       const sh = $("shooter").value, a = acts.find(x => x.key === sh);
       $("atk").value = a && a.card ? (+a.card.operate || 0) : (+$("atk").value || 0);
       const same = weapons.filter(x => x.name === w.name).length - 1, isPc = sh.startsWith("pc:");
@@ -355,6 +381,139 @@ function wire(pid, el, acts, st, r, fx, cb, weapons) {
   }
 }
 
+/* ---------------- The harbormaster: weapons mounted and upgrades fitted ---------------- */
+/* Read from Ship Weapons and Ship Upgrades as the site shows them. Paying goes through a purse,
+   and its log line says what was bought and where it went. */
+async function sitePageText(re) {
+  try {
+    const ci = await (await fetch(SITE_BASE + "static/contentIndex.json", { cache: "no-cache" })).json();
+    const e = Object.entries(ci).find(([, v]) => re.test(v.filePath || ""));
+    if (e) { const pg = await fetchPage(e[0]); if (pg) return pageToText(pg.doc); }
+  } catch (x) { }
+  return null;
+}
+const SH = t => { const m = String(t || "").replace(/,/g, "").match(/(\d+)\s*SH/i); return m ? +m[1] : NaN; };
+/* Every weapon: its slots, where it may go, its price, and its attacks. */
+export function readArmory(text) {
+  const out = []; let cur = null;
+  for (const raw of String(text).split(/\n/)) {
+    const line = raw.trim(), h = line.match(/^###\s+(.+)$/);
+    if (h) { cur = { name: h[1].trim(), slots: 1, slotNote: "", price: NaN }; out.push(cur); continue; }
+    if (/^#{1,2}\s/.test(line)) { cur = null; continue; }
+    if (!cur) continue;
+    let m;
+    if ((m = line.match(/^Weapon Slots:\s*(\d+)\s*(?:\((.*)\))?/i))) { cur.slots = +m[1]; cur.slotNote = m[2] || ""; }
+    else if ((m = line.match(/^Market (?:Price|Value):\s*(.+)$/i))) cur.price = SH(m[1]);
+  }
+  for (const w of out) {
+    const n = lc(w.slotNote);
+    w.where = /bow only/.test(n) ? ["bow"] : /port or starboard only/.test(n) ? ["port", "starboard"] : ["bow", "stern", "port", "starboard"];
+    w.freeOfBow = /doesn't count as the bow's one weapon/.test(n);
+    w.onePerShip = /one per ship/.test(n);
+    w.replacesStation = /replaces a sail station/.test(n);
+    w.rail = /railing mounted/.test(n);
+    const lim = {}; for (const mm of String(w.slotNote).matchAll(/(Small|Medium|Large|Huge)(?: ships)?(?: can mount| up to)\s*(\d+)/gi)) lim[mm[1]] = +mm[2];
+    w.limits = Object.keys(lim).length ? lim : null;
+  }
+  return out;
+}
+/* Every upgrade: its slot (Railing, Plating, Structural, Light Mods), price by size, small ships or not. */
+export function readRefits(text) {
+  const out = []; let cat = "", cur = null;
+  for (const raw of String(text).split(/\n/)) {
+    const line = raw.trim(); let m;
+    if ((m = line.match(/^##\s+(.+)$/))) { cat = m[1].trim(); cur = null; continue; }
+    if ((m = line.match(/^###\s+(.+)$/))) { cur = { name: m[1].trim(), cat, prices: {}, flat: NaN, per: "", small: false }; out.push(cur); continue; }
+    if (!cur) continue;
+    if ((m = line.match(/^Market (?:Value|Price):\s*(.+)$/i))) {
+      const v = m[1]; cur.small = /small ship compatible/i.test(v);
+      for (const mm of v.matchAll(/(Small|Medium|Large|Huge)\s+([\d,]+)\s*SH/gi)) cur.prices[mm[1]] = +mm[2].replace(/,/g, "");
+      if (!Object.keys(cur.prices).length) { cur.flat = SH(v); const pm = v.match(/SH\s+per\s+([a-z ]+?)(?:\s*\*|$)/i); cur.per = pm ? pm[1].trim() : ""; }
+    }
+  }
+  return out.filter(u => u.cat && (Object.keys(u.prices).length || !isNaN(u.flat)));
+}
+const sizeOf = pid => { const pl = place(pid) || {}; return pl.size || "Medium"; };
+function purseSelect() {
+  const pcs = store.all("sheets").filter(x => !x.archived).map(x => [`pc-${x.id}`, x.name]);
+  return `<select name="purse"><option value="party">The Party Chest</option>${pcs.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}'s purse</option>`).join("")}</select>`;
+}
+async function payThen(price, purseKey, what, done) {
+  const I = await import("./inventory.js");
+  I.payDialog(price, purseKey, what, done);
+}
+async function mountDialog(pid) {
+  const text = await sitePageText(/(^|\/)sails and seas\/ship weapons\.md$/i);
+  if (!text) return toast("Ship Weapons couldn't be read from the site.");
+  const arm = readArmory(text), book = readWeapons(text), st = stats(pid), pl = place(pid), size = sizeOf(pid);
+  const have = toArr(st.weapons), cost = n => { const a = arm.find(x => lc(x.name) === lc(n)); return a ? a.slots : 1; };
+  const used = sum(have, w => cost(w.name)), max = +st.slots || 0;
+  ask(`<h2>Mount a Weapon</h2><p class="sub">Ordered through the harbormaster, who sees it mounted. ${pl.name} has ${max ? `${max - used} of ${max} weapon slots free` : "no weapon slots written down yet"}. The bow and stern take one weapon each.</p>
+    <div class="grid"><label>Weapon</label><select name="w">${arm.map((a, i) => `<option value="${i}">${esc(a.name)} (${a.slots} slot${a.slots === 1 ? "" : "s"}${a.slotNote ? ", " + esc(a.slotNote) : ""}${isNaN(a.price) ? "" : ", " + fmt(a.price) + " SH"})</option>`).join("")}</select>
+      <label>Mounted on</label><select name="side"><option value="bow">The bow</option><option value="stern">The stern</option><option value="port">Port</option><option value="starboard">Starboard</option></select>
+      <label>Paid from</label>${purseSelect()}<label>Price paid (SH)</label><input type="number" name="p" min="0" placeholder="the market price"></div>`, fd => {
+    const a = arm[+fd.get("w")], side = fd.get("side"); if (!a) return;
+    const onSide = have.filter(w => w.side === side && !(arm.find(x => lc(x.name) === lc(w.name)) || {}).freeOfBow);
+    if (a.replacesStation && !(st.props || {}).oars) return toast(`The ${a.name} is an oar, and ${pl.name} has no oars to give it. (The Keeper can tick Oars in her stat block.)`);
+    if (!a.where.includes(side)) return toast(`The ${a.name} can only go on ${a.where.length === 1 ? "the " + a.where[0] : a.where.join(" or ")}.`);
+    if ((side === "bow" || side === "stern") && !a.freeOfBow && onSide.length) return toast(`The ${side} already carries ${onSide[0].name}, and it takes only one weapon.`);
+    if (a.onePerShip && have.some(w => lc(w.name) === lc(a.name))) return toast(`A ship carries only one ${a.name}.`);
+    if (a.limits) { const lim = a.limits[size] || 0, n = have.filter(w => lc(w.name) === lc(a.name)).length; if (n >= lim) return toast(lim ? `A ${lc(size)} ship can carry ${lim} ${a.name}${lim === 1 ? "" : "s"} at most.` : `A ${lc(size)} ship can't carry a ${a.name}.`); }
+    if (max && used + a.slots > max) return toast(`She hasn't the room: the ${a.name} needs ${a.slots} slot${a.slots === 1 ? "" : "s"}, and ${max - used} ${max - used === 1 ? "is" : "are"} free.`);
+    const price = fd.get("p") === "" ? a.price : +fd.get("p");
+    const entry = Object.assign({ ammo: [] }, book.find(w => lc(w.name) === lc(a.name)) || {}, { name: a.name, side });
+    const where = side === "bow" || side === "stern" ? `on ${pl.name}'s ${side}` : `on ${pl.name}'s ${side} side`;
+    payThen(isNaN(price) ? 0 : price, fd.get("purse"), `a ${lc(a.name)} mounted ${where}`, () => {
+      const ns = Object.assign({}, stats(pid), { weapons: have.concat([entry]) });
+      if (a.replacesStation && ns.stations) ns.stations = ns.stations - 1;
+      store.commit({ ["places/" + pid + "/stats"]: ns }, { label: "mounting a " + lc(a.name) });
+      toast(`The ${a.name} is mounted ${where}.${a.replacesStation ? " It takes the place of one Sail Station." : ""}`);
+    });
+  }, "Pay the harbormaster");
+}
+async function refitDialog(pid) {
+  const text = await sitePageText(/(^|\/)sails and seas\/ship upgrades\.md$/i);
+  if (!text) return toast("Ship Upgrades couldn't be read from the site.");
+  const all = readRefits(text), st = stats(pid), pl = place(pid), size = sizeOf(pid), have = upgrades(pid);
+  const priceOf = u => Object.keys(u.prices).length ? u.prices[size] : u.flat;
+  const fits = all.filter(u => !have.some(h => lc(h) === lc(u.name)) && !(size === "Small" && !u.small) && !isNaN(priceOf(u)));
+  if (!fits.length) return toast("No upgrade on the list fits her that she hasn't already got.");
+  const cats = [...new Set(fits.map(u => u.cat))];
+  ask(`<h2>Refit ${esc(pl.name)}</h2><p class="sub">A ${lc(size)} ship. She carries one Railing, one Plating and one Structural upgrade at a time; Light Mods stack, but only one paint. ${have.length ? "She has: " + esc(have.join(", ")) + "." : ""}</p>
+    <div class="grid"><label>Upgrade</label><select name="u">${cats.map(c => `<optgroup label="${esc(c)}">${fits.map((u, i) => u.cat === c ? `<option value="${i}">${esc(u.name)}, ${fmt(priceOf(u))} SH${u.per ? " per " + esc(u.per) : ""}</option>` : "").join("")}</optgroup>`).join("")}</select>
+      <label>How many</label><input type="number" name="n" min="1" value="1" title="only for what is priced each, like life lines">
+      <label>Paid from</label>${purseSelect()}<label>Price paid (SH)</label><input type="number" name="p" min="0" placeholder="the market price"></div>`, fd => {
+    const u = fits[+fd.get("u")]; if (!u) return;
+    const n = u.per ? Math.max(1, parseInt(fd.get("n")) || 1) : 1;
+    const price = fd.get("p") === "" ? priceOf(u) * n : +fd.get("p");
+    const catOf = name => (all.find(x => lc(x.name) === lc(name)) || {}).cat;
+    const single = !/light/i.test(u.cat), paint = /paint/i.test(u.name);
+    const off = have.filter(h => (single && catOf(h) === u.cat) || (paint && /paint/i.test(h)));
+    const where = `${pl.name}'s ${/light/i.test(u.cat) ? "light mods" : lc(u.cat)}`;
+    const go2 = () => payThen(price, fd.get("purse"), `${u.name}${n > 1 ? " (" + n + ")" : ""} fitted to ${where}`, () => {
+      const ns = Object.assign({}, stats(pid), { upgrades: have.filter(h => !off.includes(h)).concat([u.name]) }), extra = {}, notes = [];
+      // What the upgrade changes in her stat block itself (the plain numbers are added by the helpers);
+      // one that comes off gives back what it changed
+      for (const o of off.map(lc)) {
+        if (/thickened body/.test(o)) { const m = String(ns.hullDice || "").match(/^(\d+)d(\d+)$/); if (m && +m[1] > 3) { ns.hullDice = (+m[1] - 3) + "d" + m[2]; ns.hullMax = (+m[1] - 3) * +m[2]; extra["places/" + pid + "/hull"] = Math.min(ns.hullMax, pl.hull != null ? +pl.hull : ns.hullMax); } }
+        if (/added masts|added burners/.test(o) && ns.stations != null) { ns.stations -= 4; if (ns.speedUnit) ns.maxSpeed = ns.stations * ns.speedUnit; }
+        if (/gun deck expansion/.test(o) && ns.gunDeck) { ns.slots = ns.gunDeck.slots; if (ns.gunDeck.tons) extra["places/" + pid + "/maxTons"] = ns.gunDeck.tons; delete ns.gunDeck; }
+      }
+      const nm = lc(u.name);
+      if (/thickened body/.test(nm) && ns.hullDice) { const m = String(ns.hullDice).match(/^(\d+)d(\d+)$/); if (m) { ns.hullDice = (+m[1] + 3) + "d" + m[2]; ns.hullMax = (+m[1] + 3) * +m[2]; extra["places/" + pid + "/hull"] = ((pl.hull != null ? +pl.hull : (stats(pid).hullMax || 0)) + 3 * +m[2]); notes.push(`Her Hull Points rise to ${ns.hullMax}.`); } }
+      if (/added masts|added burners/.test(nm) && ns.stations != null) { ns.stations += 4; if (ns.speedUnit) ns.maxSpeed = ns.stations * ns.speedUnit; notes.push(`She has ${ns.stations} Sail Stations now.`); }
+      if (/gun deck expansion/.test(nm)) { ns.gunDeck = { slots: ns.slots, tons: pl.maxTons || null }; if (ns.slots != null) { ns.slots += Math.max(1, Math.floor(ns.slots / 4)); notes.push(`Weapon slots: ${ns.slots}.`); } if (pl.maxTons) { extra["places/" + pid + "/maxTons"] = Math.round(pl.maxTons / 2 * 5) / 5; notes.push(`Her hold is halved to ${fmt(extra["places/" + pid + "/maxTons"])} tons.`); } }
+      if (/smuggler/.test(nm)) { extra["places/" + pid + "/smuggler"] = true; notes.push("The Larder now shows her Smuggler's Hold."); }
+      if (/cold hold/.test(nm)) { extra["places/" + pid + "/cold"] = true; notes.push("The Larder now shows her Cold Hold."); }
+      if (/iron straps|double reinforcement|slick sheeting/.test(nm)) notes.push("It changes her Agile and Cumbersome traits too: set those in her stat block (the Keeper's).");
+      store.commit(Object.assign({ ["places/" + pid + "/stats"]: ns }, extra), { label: "refitting with " + u.name });
+      toast(`${u.name} is fitted to ${where}.${off.length ? " " + off.join(", ") + " came off." : ""}${notes.length ? " " + notes.join(" ") : ""}`);
+    });
+    if (off.length) return confirmBox("Replace It?", `${esc(pl.name)} already has ${esc(off.join(", "))} there. It comes off when ${esc(u.name)} goes on.`, "Replace it", go2);
+    go2();
+  }, "Pay the harbormaster");
+}
+
 /* ---------------- Her stat block (Keeper) ---------------- */
 function statDialog(pid) {
   if (!isKeeper()) return snark("papers", "Unhand Those Papers!", "I put the quill down");
@@ -363,8 +522,8 @@ function statDialog(pid) {
   const h = ask(`<h2>Her Stat Block</h2><p class="sub">Read it from her ship type's note on the site, or paste her own note (a draft note isn't on the site), or write it in.</p>
     <div class="row"><input type="text" name="type" placeholder="Ship type, e.g. Sloop" value="${esc(pl.type || "")}"><button class="sm" type="submit" value="x-site">Read the type's note</button></div>
     <textarea name="paste" placeholder="Or paste her note here" rows="4"></textarea><div class="row"><button class="sm" type="submit" value="x-paste">Read what's pasted</button></div>
-    <div class="grid">${f("ac", "Armor Class", st.ac)}${f("hullMax", "Hull Points", st.hullMax)}${f("hullDice", "Hull Dice", st.hullDice)}${f("threshold", "Damage Threshold", st.threshold)}${f("init", "Initiative", st.init)}${f("stations", "Sail Stations", st.stations)}${f("speedUnit", "Speed Unit (ft)", st.speedUnit)}${f("maxSpeed", "Max Speed (ft)", st.maxSpeed)}${f("minCrew", "Fewest crew to sail", st.minCrew)}${f("maxCrew", "Most crew", pl.maxCrew || st.maxCrew)}
-      <label>Properties</label><div>${[["sailPowered", "Sail Powered"], ["helmsman", "Helmsman Required"], ["cumbersome", "Cumbersome"], ["agile", "Agile"], ["mixed", "Mixed Propulsion"]].map(([k, l]) => `<label class="inline"><input type="checkbox" name="p-${k}" ${(st.props || {})[k] ? "checked" : ""}> ${l}</label>`).join("")}<label class="inline">Independent Propulsion <input type="number" name="p-independent" value="${(st.props || {}).independent || 0}" style="width:60px"></label></div>
+    <div class="grid">${f("ac", "Armor Class", st.ac)}${f("hullMax", "Hull Points", st.hullMax)}${f("hullDice", "Hull Dice", st.hullDice)}${f("threshold", "Damage Threshold", st.threshold)}${f("init", "Initiative", st.init)}${f("stations", "Sail Stations", st.stations)}${f("speedUnit", "Speed Unit (ft)", st.speedUnit)}${f("maxSpeed", "Max Speed (ft)", st.maxSpeed)}${f("minCrew", "Fewest crew to sail", st.minCrew)}${f("maxCrew", "Most crew", pl.maxCrew || st.maxCrew)}${f("passengers", "Passengers (all aboard, crew included)", pl.passengers || st.passengers)}
+      <label>Properties</label><div>${[["sailPowered", "Sail Powered"], ["helmsman", "Helmsman Required"], ["cumbersome", "Cumbersome"], ["agile", "Agile"], ["mixed", "Mixed Propulsion"], ["oars", "Oars"]].map(([k, l]) => `<label class="inline"><input type="checkbox" name="p-${k}" ${(st.props || {})[k] ? "checked" : ""}> ${l}</label>`).join("")}<label class="inline">Independent Propulsion <input type="number" name="p-independent" value="${(st.props || {}).independent || 0}" style="width:60px"></label></div>
       <label>Upgrades</label><input type="text" name="upgrades" value="${esc(upgrades(pid).join(", "))}" placeholder="Improved Sails, Deck Grip">
       <label>Weapons</label><textarea name="weapons" rows="3" placeholder="one per line: Cannon, port">${esc(toArr(st.weapons).map(w => w.name + (w.side ? ", " + w.side : "")).join("\n"))}</textarea></div>`, async fd => {
     const g = k => String(fd.get(k) || "").trim(), n = k => g(k) === "" ? null : num(g(k));
@@ -372,10 +531,11 @@ function statDialog(pid) {
     const weapons = g("weapons").split(/\n/).map(l => l.trim()).filter(Boolean).map(l => { const [name, side] = l.split(",").map(x => x.trim()); const known = old.find(w => lc(w.name) === lc(name)) || book.find(w => lc(w.name) === lc(name)); return Object.assign({}, known || { name, ammo: [] }, { name: known ? known.name : name, side: (side || (known && known.side) || "").toLowerCase() || null }); });
     const missing = weapons.filter(w => !toArr(w.ammo).length).map(w => w.name);
     const ns = Object.assign({}, stats(pid), { ac: n("ac"), hullMax: n("hullMax"), hullDice: g("hullDice") || null, threshold: n("threshold"), init: n("init"), stations: n("stations"), speedUnit: n("speedUnit"), maxSpeed: n("maxSpeed"),
-      props: { sailPowered: !!fd.get("p-sailPowered"), helmsman: !!fd.get("p-helmsman"), cumbersome: !!fd.get("p-cumbersome"), agile: !!fd.get("p-agile"), mixed: !!fd.get("p-mixed"), independent: parseInt(fd.get("p-independent")) || 0 },
+      props: { sailPowered: !!fd.get("p-sailPowered"), helmsman: !!fd.get("p-helmsman"), cumbersome: !!fd.get("p-cumbersome"), agile: !!fd.get("p-agile"), mixed: !!fd.get("p-mixed"), oars: !!fd.get("p-oars"), independent: parseInt(fd.get("p-independent")) || 0 },
       upgrades: g("upgrades").split(",").map(x => x.trim()).filter(Boolean), weapons, minCrew: n("minCrew") });
     const u = { ["places/" + pid + "/stats"]: ns };
     if (n("maxCrew") != null) u["places/" + pid + "/maxCrew"] = n("maxCrew");
+    if (n("passengers") != null) u["places/" + pid + "/passengers"] = n("passengers");
     if (pl.hull == null && ns.hullMax) u["places/" + pid + "/hull"] = ns.hullMax;
     if (g("type")) u["places/" + pid + "/type"] = g("type");
     await store.commit(u, { label: "her stat block", log: { kind: "papers", text: say("ship.papers", { ship: pl.name }), place: pid, keeperOnly: true } });
@@ -383,8 +543,8 @@ function statDialog(pid) {
   }, "Write it in", { wide: true });
   const pop = h.pop, put = s => {
     const set = (k, v) => { const i = pop.querySelector(`[name=${k}]`); if (i && v != null) i.value = v; };
-    for (const k of ["ac", "hullMax", "hullDice", "threshold", "init", "stations", "speedUnit", "maxSpeed", "minCrew", "maxCrew"]) set(k, s[k]);
-    for (const k of ["sailPowered", "helmsman", "cumbersome", "agile", "mixed"]) { const c = pop.querySelector(`[name=p-${k}]`); if (c) c.checked = !!s.props[k]; }
+    for (const k of ["ac", "hullMax", "hullDice", "threshold", "init", "stations", "speedUnit", "maxSpeed", "minCrew", "maxCrew", "passengers"]) set(k, s[k]);
+    for (const k of ["sailPowered", "helmsman", "cumbersome", "agile", "mixed", "oars"]) { const c = pop.querySelector(`[name=p-${k}]`); if (c) c.checked = !!s.props[k]; }
     set("p-independent", s.props.independent || 0);
     if (s.upgrades) set("upgrades", s.upgrades.join(", "));
     if (s.weapons && s.weapons.length) set("weapons", s.weapons.map(w => w.name + (w.side ? ", " + w.side : "")).join("\n"));

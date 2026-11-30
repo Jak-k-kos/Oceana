@@ -44,3 +44,14 @@ Yet the shallows feed on them too. Fishermen go out after a bloom in long gloves
 
 # Bonus Actions
 - None.
+
+# Harvest
+**Large creature.** Harvest DC 20, 1 hour. See [[House Rules#Harvesting|Harvesting]].
+
+| Part | Yield | Price |
+| --- | --- | --- |
+| Glassleaf | 2d6 rations, once dried | - |
+| Living lanternbells | 1d4 jars | 48 SH each |
+| Raw lanternbell threads | 1 jar (1 dose) | 3,500 SH |
+
+A bloom can be netted from a boat by anyone wearing gloves, no check needed.

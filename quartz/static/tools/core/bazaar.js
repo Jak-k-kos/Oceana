@@ -22,8 +22,9 @@ export const PAGES = {
   upgrades: /(^|\/)sails and seas\/ship upgrades\.md$/i,
   shiptypes: /(^|\/)sails and seas\/ship types\/[^/]+\.md$/i,
   houserules: /(^|\/)house rules\.md$/i,
+  monsters: /(^|\/)monster parts\.md$/i,
 };
-export const PAGE_NAME = { provisions: "Provisions", supplies: "Ship Supplies", goods: "Raw Goods", store: "General Store", arms: "Arms and Armor", apothecary: "Apothecary", port: "Port of Call", recipes: "Recipe Book", weapons: "Ship Weapons", upgrades: "Ship Upgrades", shiptypes: "Ship types", houserules: "House Rules" };
+export const PAGE_NAME = { provisions: "Provisions", supplies: "Ship Supplies", goods: "Raw Goods", store: "General Store", arms: "Arms and Armor", apothecary: "Apothecary", port: "Port of Call", recipes: "Recipe Book", weapons: "Ship Weapons", upgrades: "Ship Upgrades", shiptypes: "Ship types", houserules: "House Rules", monsters: "Monster Parts" };
 
 export function hashText(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
 
@@ -36,15 +37,16 @@ export async function fetchPage(path) {
 /* Every table on a page, with the headings it sits under and the paragraphs that follow it. */
 export function tablesOf(doc) {
   const root = doc.querySelector("article") || doc.body, out = [];
-  let h1 = "", h2 = "", h3 = "";
+  let h1 = "", h2 = "", h3 = "", lead = [];
   root.querySelectorAll("h1,h2,h3,table,p").forEach(el => {
-    if (el.tagName === "H1") { h1 = clean(el.textContent); h2 = ""; h3 = ""; }
-    else if (el.tagName === "H2") { h2 = clean(el.textContent); h3 = ""; }
-    else if (el.tagName === "H3") h3 = clean(el.textContent);
-    else if (el.tagName === "P") { if (out.length && out[out.length - 1].h1 === h1) out[out.length - 1].after.push(clean(el.textContent)); }
+    if (el.tagName === "H1") { h1 = clean(el.textContent); h2 = ""; h3 = ""; lead = []; }
+    else if (el.tagName === "H2") { h2 = clean(el.textContent); h3 = ""; lead = []; }
+    else if (el.tagName === "H3") { h3 = clean(el.textContent); lead = []; }
+    else if (el.tagName === "P") { const t = clean(el.textContent); lead.push(t); if (out.length && out[out.length - 1].h1 === h1 && out[out.length - 1].h2 === h2) out[out.length - 1].after.push(t); }
     else {
       const rows = [...el.querySelectorAll("tr")].map(tr => [...tr.children].map(td => clean(td.textContent)));
-      if (rows.length) out.push({ h1, h2, h3, head: rows[0].map(lc), rows: rows.slice(1).filter(r => r.some(Boolean)), after: [] });
+      if (rows.length) out.push({ h1, h2, h3, lead: lead.slice(), head: rows[0].map(lc), rows: rows.slice(1).filter(r => r.some(Boolean)), after: [] });
+      lead = [];
     }
   });
   return out;
@@ -76,7 +78,7 @@ export const itemId = name => renamedId(slug(name));
 
 /* Read every page the tools use. Returns { pages: {key: {title, tables, blocks, sig}}, report: [] }.
    Results are kept on the device and reused while the pages haven't changed. */
-const CACHE_KEY = "oceana-tools-bazaar";
+const CACHE_KEY = "oceana-tools-bazaar-2";
 export async function readSite({ only } = {}) {
   const res = await fetch(SITE_BASE + "static/contentIndex.json", { cache: "no-cache" });
   if (!res.ok) throw new Error("The site's page index could not be read.");

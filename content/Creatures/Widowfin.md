@@ -48,3 +48,13 @@ When the calm comes, they sink. They lie motionless a few feet beneath the glass
 # Bonus Actions
 - **Glide.** While flying, the widowfin moves up to half its fly speed without provoking opportunity attacks.
 - **Sink.** While in water, the widowfin drops beneath the surface and goes still. If it doesn't move, it counts as hidden to creatures above the water.
+
+# Harvest
+**Huge creature.** Harvest DC 25, 8 hours. See [[House Rules#Harvesting|Harvesting]]. Its meat counts as fish.
+
+| Part | Yield | Price |
+| --- | --- | --- |
+| Widowfin tail barb | 1 | 380 SH |
+| Widowfin skin | 1 | 1,100 SH |
+| Raw widowfin venom | 2 vials | 7,000 SH each |
+| Widowfin storm gland | 1 | 7,100 SH |

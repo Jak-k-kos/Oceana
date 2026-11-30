@@ -19,3 +19,11 @@ It is a rare bird, even at home. An eagle of that size needs a great deal of sea
 It leaves other birds alone, or very nearly. The islands taught it to, much as they taught the [[Malkin Ratter|malkin ratter]]. For three thousand years a goldmantle that stooped on a henhouse or a messenger's perch was met with arrows, and a goldmantle that kept to fish and vermin was left to raise its young in peace. The eagles that remain are the children of the second kind. A goldmantle can take a bird, and now and then a hungry one does, but it is a rare thing, and islanders who see it happen speak of it for a season.
 
 Fewer still have seen a tame one. A goldmantle is a proud bird and a patient one, and it gives its trust slowly, if it gives it at all. The few that are kept are kept to hunt, and to be looked at, by those with a purse deep enough to afford the vanity.
+
+# Harvest
+**Small creature.** Harvest DC 10, 15 minutes. See [[House Rules#Harvesting|Harvesting]]. Its meat counts as chicken.
+
+| Part | Yield | Price |
+| --- | --- | --- |
+| Goldmantle talons | 1 set | 57 SH |
+| Goldmantle mantle feathers | 1 bundle | 480 SH |

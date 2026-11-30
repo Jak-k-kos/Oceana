@@ -11,7 +11,9 @@ draft: false
 - [[#Brews]]
 - [[#The Tavern Menu]]
 
-Recipes are learned on your travels: taught, traded, found or bought. Each one you learn is added here.
+A full belly is worth a fair wind, and a good cook is worth more than either. Every galley in Oceana keeps its secrets: a fisherwife's chowder, a whaler's stew thick enough to stand a spoon in, a captain's supper served only to guests. Such recipes are rarely written down. They pass from cook to cook over a cooling pot, or are traded for a song or a favor. Some turn up in the margins of an old logbook, and some are bought dear from a kitchen that would rather not part with them.
+
+Each one the crew learns is set down here, to be cooked again on calm nights and hungry ones alike.
 
 # Cooking
 - **What you need:** the recipe's ingredients, cook's utensils, and a fire or ship's galley. Each recipe lists its cook time, and you can cook during a short rest.
@@ -22,7 +24,7 @@ Recipes are learned on your travels: taught, traded, found or bought. Each one y
 - **Servings:** each serving counts as 1 food ration, or 1 water ration for drinks.
 - **Cooked food is Perishable.** It needs to be eaten by the end of the next day.
 - **One meal at a time:** you can only benefit from one meal's effect at a time. A new meal replaces the old effect.
-- **Duration:** unless a recipe says otherwise, effects last until the end of your next short rest.
+- **Duration:** unless a recipe says otherwise, effects last for one day.
 
 # Difficulty
 | Difficulty | Effect 1 | Effect 2 | Effect 3 |
@@ -144,6 +146,10 @@ Each serving counts as 1 food ration, and its effect works as a meal you cooked 
 | Smoked Eel and Barley | 80 SH | +1 to checks made with navigator's tools. | Also +1 to Intelligence (Investigation) checks. | Also advantage on checks made with navigator's tools, and you always know which way is north. |
 | Squid Ink Rice | 80 SH | +1 to Dexterity (Stealth) checks. | Also +1 to Dexterity checks. | Also advantage on Dexterity (Stealth) checks in dim light or darkness. |
 | Stuffed Grape Leaves | 80 SH | +1 to Charisma (Deception) checks. | Also +1 to Charisma (Persuasion) checks. | Also advantage on Charisma (Deception) checks. |
+| House grog | 18 SH | +1 to saving throws against being frightened. | Also advantage on saving throws against being frightened. | Also +1 to Wisdom saving throws. |
+| Mulled wine | 30 SH | +1 to saving throws against being poisoned. | Also +1 to Charisma (Persuasion) checks. | Also resistance to cold damage. |
+
+House grog and mulled wine are drinks: each serving counts as 1 water ration instead of food. The common grog poured at any bar is a cheaper, weaker thing, and carries none of these virtues.
 
 ## Aristocratic Kitchens
 | Dish | Price | First effect | Second effect | Third effect |
@@ -161,4 +167,4 @@ Each serving counts as 1 food ration, and its effect works as a meal you cooked 
 | Whaler's Iron Stew | 200 SH | +1 to death saving throws. | Advantage on death saving throws instead. | Also, the first time you would drop to 0 hit points before the effect ends, you drop to 1 hit point instead. |
 | Whole Roast Pig | 200 SH | +1 to all Crew Action checks. | Also advantage on saving throws against being frightened. | Also, once before the effect ends, a Crew Action that fails can be treated as a success instead. |
 
-When a new recipe is added to the book, its dish is added here too: wealthy kitchens for Easy and Normal, aristocratic for Hard and Master, at the meal's price or twice its ingredients per serving, whichever is higher.
+When a new recipe is added to the book, its dish is added here too: wealthy kitchens for Easy and Normal, aristocratic for Hard and Master, at the meal's price or twice its ingredients per serving, whichever is higher. Drinks are priced by the cup, not the meal.

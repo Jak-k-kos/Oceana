@@ -94,6 +94,19 @@ export async function removePeople(ids, way) {
   await store.commit(u, { label: (way === "died" ? "a death" : "a leaving"), log: { kind: way, text: way === "leave" && isHoldPlace(pl) ? lsay("bunkLeave", who, ps.length, pl.name, pl.kind === "store") : say(key, { name: who, place: placeName(pid) }), place: pid, people: ids, bad: way === "died" || undefined } });
 }
 
+/* ---------------- Berths ---------------- */
+/* Passengers is how many can live aboard comfortably and safely, crew and PCs included. Past it the
+   tools only warn: a rescue at sea may cram more in. */
+export function berths(pid) {
+  const pl = place(pid) || {}, cap = +pl.passengers || +((pl.stats || {}).passengers) || 0;
+  const aboard = peopleAt(pid).filter(p => !(p.link && p.link.type === "pc" && (store.get("sheets/" + p.link.id) || {}).archived)).length;
+  return { cap, aboard, over: !!cap && aboard > cap };
+}
+export function berthWarn(pid) {
+  const b = berths(pid); if (!b.over) return "";
+  return `<p class="warn">She berths ${b.cap} comfortably; ${b.aboard} are aboard.</p>`;
+}
+
 /* ---------------- Crew Bonus and wages ---------------- */
 export function crewAboard(pid) {
   const ps = peopleAt(pid);
@@ -339,7 +352,7 @@ function moreDialog(pid, rid) {
 }
 function roleDialog(pid, rid) {
   const row = store.get("rows/" + rid) || {};
-  ask(`<h2>${esc(row.name)}</h2><div class="grid"><label>Crew role</label><select name="t"><option value="">None (passengers)</option>${roles().map(r => `<option ${row.template === r ? "selected" : ""}>${esc(r)}</option>`).join("")}</select><label>Paid at dawn</label><input type="checkbox" name="paid" ${row.paid ? "checked" : ""}></div>`, fd => {
+  ask(`<h2>${esc(row.name)}</h2><div class="grid"><label>Crew role</label><select name="t"><option value="">None: passengers (they eat and take a berth, but don't crew her)</option>${roles().map(r => `<option ${row.template === r ? "selected" : ""}>${esc(r)}</option>`).join("")}</select><label>Paid at dawn</label><input type="checkbox" name="paid" ${row.paid ? "checked" : ""}></div>`, fd => {
     store.commit({ ["rows/" + rid + "/template"]: fd.get("t") || null, ["rows/" + rid + "/paid"]: !!fd.get("paid") && !!fd.get("t") }, { label: "a crew role" });
   }, "Set It");
 }
@@ -395,10 +408,12 @@ function placePage(pid, el) {
       <h3 class="sub3">Log</h3><div id="plLog"></div></div>`;
   }
   $("plName").textContent = pl.name;
-  $("plTop").innerHTML = crewLine + PLACE_EXTRAS.map(f => { try { return f(pid) || ""; } catch (e) { console.error(e); return ""; } }).join("");
+  const bt = berths(pid), berthLine = pl.kind === "ship" && bt.cap ? (bt.over ? berthWarn(pid) : `<p class="mini">Souls aboard: <b>${bt.aboard}</b> of ${bt.cap} berths (crew and passengers together).</p>`) : "";
+  $("plTop").innerHTML = crewLine + berthLine + PLACE_EXTRAS.map(f => { try { return f(pid) || ""; } catch (e) { console.error(e); return ""; } }).join("");
   drawBunks($("bunkHere"), pid);
-  $("plKeeper").innerHTML = pl.kind === "ship" && isKeeper() ? `<div class="row keeperrow"><label class="inline">Most crew <input type="number" id="maxCrew" min="0" value="${pl.maxCrew || 0}"></label></div>` : "";
+  $("plKeeper").innerHTML = pl.kind === "ship" && isKeeper() ? `<div class="row keeperrow"><label class="inline">Most crew <input type="number" id="maxCrew" min="0" value="${pl.maxCrew || 0}"></label><label class="inline">Passengers <input type="number" id="berthCap" min="0" value="${pl.passengers || 0}"></label></div>` : "";
   $("plLog").innerHTML = renderLog(entries({ place: pid }), { max: 40 });
+  const bc = $("berthCap"); if (bc) bc.onchange = () => store.commit({ ["places/" + pid + "/passengers"]: Math.max(0, parseInt(bc.value) || 0) || null }, { label: "her berths" });
   const mc = $("maxCrew"); if (mc) mc.onchange = () => store.commit({ ["places/" + pid + "/maxCrew"]: Math.max(0, parseInt(mc.value) || 0) }, { label: "the most crew" });
 }
 export const roles = () => crewTemplates().map(t => t.role);

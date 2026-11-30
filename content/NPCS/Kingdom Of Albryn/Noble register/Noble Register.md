@@ -6,14 +6,10 @@ Every noble house of Albryn bears a crest, and the crest is the house itself mad
 **The Crown:** [[#House Albryn|Albryn]] · [[#House Fairleigh|Fairleigh]]  
 **[[#The Knightly Houses|Knightly Houses]]:** [[#House Brassmoor|Brassmoor]] · [[#House Rennick|Rennick]] · [[#House Merriweather|Merriweather]] · [[#House Stanway|Stanway]] · [[#House Greaves|Greaves]] · [[#House Valance|Valance]] · [[#House Corbin|Corbin]] · [[#House Stavely|Stavely]] · [[#House Hawksley|Hawksley]] · [[#House Ashcombe|Ashcombe]]  
 **[[#The Seated Houses|Seated Houses]]:**  
-**[[#House Nettle|Silvater]]**: 
-[[#House Harrington|Harrington County]] · [[#House Calder|Calder County]] · [[#House Vane|Vane County]]  
-**[[#House Marlowe|Soulea]]**: 
-[[#House Sedgewick|Sedgewick County]] · [[#House Wyndham|Wyndham County]] · [[#House Duskwell|Duskwell County]] · [[#House Whitmore|Whitmore County]] · [[#House Ainsworth|Ainsworth County]]  
-**[[#House Caldwell|Tidegate]]**:
-[[#House Hallam|Hallam County]] · [[#House Kingsley|Kingsley County]] · [[#House Rainsford|Rainsford County]]  
-**[[#House Thorne|Spearholt]]**: 
-[[#House Vardon|Vardon County]] · [[#House Quintrell|Quintrell County]] · [[#House Sallis|Sallis County]] · [[#House Kendrick|Kendrick County]] · [[#House Brightwell|Brightwell County]]
+**[[#House Nettle|Silvater]]**: [[#House Harrington|Harrington County]] · [[#House Calder|Calder County]] · [[#House Vane|Vane County]]  
+**[[#House Marlowe|Soulea]]**: [[#House Sedgewick|Sedgewick County]] · [[#House Wyndham|Wyndham County]] · [[#House Duskwell|Duskwell County]] · [[#House Whitmore|Whitmore County]] · [[#House Ainsworth|Ainsworth County]]  
+**[[#House Caldwell|Tidegate]]**: [[#House Hallam|Hallam County]] · [[#House Kingsley|Kingsley County]] · [[#House Rainsford|Rainsford County]]  
+**[[#House Thorne|Spearholt]]**: [[#House Vardon|Vardon County]] · [[#House Quintrell|Quintrell County]] · [[#House Sallis|Sallis County]] · [[#House Kendrick|Kendrick County]] · [[#House Brightwell|Brightwell County]]  
 **House Lackland:** [[#House Lackland|Lackland]]
 
 # [[House Albryn]]
@@ -979,7 +975,7 @@ Baronets of Sealholm
 Baronetess Gwenna · Human  
 Ancient  
 ![[house_mowbray.png|200]]  
-*A green kelpie, half horse and half fish, on white.*
+*A silver scythe, on blue.*
 
 #### [[House Ferrars]]
 Viscounts of Greymantle  
@@ -1371,7 +1367,7 @@ Viscounts of Morrowcliff
 Viscountess Esmeralda · Tiefling  
 Old  
 ![[house_ashenden.png|200]]  
-*A gold sea dragon above the waves, on red.*
+*A gold sea wyvern above the waves, on red.*
 
 #### [[House Pumphrey]]
 Barons of Morrowcliff  

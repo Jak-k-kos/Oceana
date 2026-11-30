@@ -1,6 +1,7 @@
 ---
 title: Azure Plains Coalition (APC)
 ---
+![[Hand-Sewn Azure Rope Ring Flag.png]]
 # Azure Plains Coalition (APC)
 The Azure Plains Coalition is not a nation, though outsiders often mistake it for one. It is a loose alliance of well over a hundred island city-states scattered across the northwestern shallows, each ruling itself in its own way. Some elect an archon, some bow to a hereditary don, some are ruled by a temple, a guild, or a council of old families, and a few are held by a single strong hand. What they share is a love of the sea, a stubborn pride in their own island, and a culture of whitewashed hill towns and old temples, sun-bright harbors, rum, and guitars in the plazas. Their faith is as varied as their people. [[Flaris]], [[Roktra]], [[Ruthala]], and [[Fennara]] are the most widely worshipped, but outside their own temples and shrines, few islanders pray to only one god. The coalition takes its name from the shallow turquoise waters between the islands, so bright and clear that sailors say you can see the old drowned plains shining below.
 

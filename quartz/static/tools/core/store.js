@@ -50,7 +50,7 @@ export const store = {
   onStatus(f) { statusHook = f; },
 
   start() {
-    DB.on("data", v => { CACHE = v || {}; READY = true; emit(); });
+    DB.on("data", v => { CACHE = v || {}; READY = true; emit(); }, e => window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: e })));
     DB.connected(on => {
       const was = ONLINE; ONLINE = !!on; statusHook(ONLINE, QUEUE.length);
       if (ONLINE && !was) flushQueue();

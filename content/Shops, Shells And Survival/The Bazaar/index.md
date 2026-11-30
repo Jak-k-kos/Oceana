@@ -4,12 +4,15 @@ draft:
 ---
 # The Bazaar
 - [[#Shops]]
+- [[#Fitting Out a Ship]]
 - [[#Coinage]]
 - [[#Market Prices and Haggling]]
 - [[#Selling]]
 - [[#Trade]]
 
-Every port in Oceana has a market, from a few stalls on a jetty to whole streets of shops under awnings. This is what they sell, and how buying and selling works.
+Every port in Oceana has a market, from a few stalls lashed to a jetty to whole streets of shops beneath sun-faded awnings. Long before a ship is made fast, the market reaches out to meet it: the cries of the fishwives, the smoke of the cookhouses, bright bolts of cloth hung out like signal flags to catch a sailor's eye. Barrels roll down the gangplanks and up the cobbles, coin rings on the counting tables, and every merchant swears their price is the fairest on the island.
+
+Here a captain can feed a crew for a season, fit out a ship for war, or sell a hold of hard-won cargo for more than a year's wages. Little is made everywhere and nothing is made in plenty, so every island keeps a careful eye on what the tide brings in. This is what the markets sell, and how buying and selling is done.
 
 # Shops
 | Shop | What it sells |
@@ -18,9 +21,12 @@ Every port in Oceana has a market, from a few stalls on a jetty to whole streets
 | [[Port of Call]] | Meals, drinks, lodging, docking, hirelings and passage |
 | [[General Store]] | Everyday gear, sea gear, clothing, tools and instruments |
 | [[Apothecary]] | Medicine, draughts, poisons and a physician's services |
-| [[Arms and Armor]] | Weapons, firearms, armor and the gunsmith |
+| [[Arms and Armor]] | Weapons, firearms, armor, explosives and the gunsmith |
 | [[Ship Supplies]] | Ammunition, boarding gear, repair stores and fuel |
 | [[Raw Goods]] | Trade goods, gemstones, salvage and monster parts |
+
+# Fitting Out a Ship
+A ship's guns and refits aren't sold from a stall. They're ordered through the harbormaster, who finds the shipwrights and the dry dock and sees the work done. See [[Ship Weapons]], [[Ship Upgrades]] and [[Port of Call#Harbor|the Harbor]].
 
 # Coinage
 Every price is in shells (SH). See [[House Rules#Coinage|Coinage]] for the coins. 
@@ -35,8 +41,9 @@ Deception and Intimidation can work too. Merchants talk to each other, though, a
 %%DM: Start from the market price and adjust for the merchant's mood and stock. A successful haggle usually moves the price about 10%. A strong argument and a high roll can reach 20-25%. Merchants rarely go below 3/4 of market price. Suggested DCs: friendly 10, indifferent 15, hostile or busy 20. Failing by 5 or more ends haggling with that merchant for the day. A merchant cheated with Deception or bullied with Intimidation counts as hostile next time.%%
 
 # Selling
+A merchant has to buy for less than they sell, or there's no living in it. As a rule you'll be offered less for your goods than you'd pay for them, though a canny seller in the right port can sometimes do better.
 - **Used gear** (weapons, armor, tools and equipment) sells for half its price.
-- **Trade goods** sell at their market price: anything from [[Raw Goods]], cargo units of [[Provisions]], gemstones, salvage and monster parts.
+- **Trade goods** (anything from [[Raw Goods]], cargo units of [[Provisions]], gemstones, salvage and monster parts) usually fetch a little under market price. Where they're badly wanted, they can fetch market price or more.
 - What you're offered still depends on the island and the buyer, and can be haggled like any other price.
 
 # Trade
