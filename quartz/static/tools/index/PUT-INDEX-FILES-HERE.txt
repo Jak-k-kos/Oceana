@@ -1,1 +1,0 @@
-The rules index files go here (index-core.lock, index-spells.lock, index-items.lock, index-lore.lock). Build them with Rules Index > Index Builder.
