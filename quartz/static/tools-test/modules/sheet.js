@@ -322,6 +322,7 @@ export function naturalAttacks(s) {
   return out;
 }
 let OPEN_OTHER = false;
+const activeFx = (s, name) => Object.entries(s.effects || {}).filter(([, e]) => e && e.from === "used" && lc(e.name) === lc(name)).map(([k]) => k);
 /* Wild Shape: choose a beast (kept on the sheet for next time), spend the use, and the beast's
    hit points and AC stand in front of the character's until it drops or they change back. */
 const shapeFxKey = s => Object.entries(s.effects || {}).filter(([, e]) => e && e.shape).map(([k]) => k);
@@ -382,7 +383,8 @@ function mainTab(s, el, { p, ex, exp, lowHp }) {
     const pool = POOLS.some(([, pn]) => pn.test(f.name)) && groupOf(f.text) === "other";   // Ki, sorcery points...: counted above, spent by other features
     const g = groupOf(f.text), c = pool ? null : featureCost(s, f), left = c ? (feats[c.pool].max - (+feats[c.pool].used || 0)) : null;
     const first = String(f.text || "").split(/(?<=\.)\s/)[0].slice(0, 160);
-    const btn = c ? `<button class="sm" data-use="${i}" ${left < c.n ? "disabled" : ""}>Use${c.own ? "" : ` (${c.n} ${esc(c.word)})`}</button>` : "";
+    const on = activeFx(s, f.name).length;   // a feature that lasts and is going now (a rage): End it here
+    const btn = (on ? `<span class="chip">active</span> <button class="sm danger" data-endfeat="${esc(f.name)}">End${/^rage/i.test(f.name) ? " the rage" : ""}</button> ` : "") + (c && !on ? `<button class="sm" data-use="${i}" ${left < c.n ? "disabled" : ""}>Use${c.own ? "" : ` (${c.n} ${esc(c.word)})`}</button>` : "");
     rows.push({ g: g === "other" && c ? "action" : g, html: `<tr><td>${esc(f.name)}<div class="mini">${esc(first)}</div></td><td></td><td>${c && c.own ? `${left}/${f.max}` : ""}</td><td class="acts">${btn}</td></tr>` });
   });
   // AC follows what is worn; kept on the sheet itself too, so Owlbear's bubbles show it
@@ -452,9 +454,14 @@ function mainTab(s, el, { p, ex, exp, lowHp }) {
     if (pf.max - (+pf.used || 0) < c.n) return toast(`Not enough ${c.own ? "uses" : c.word} left.`);
     if (/^wild shape/i.test(f.name) || (c.word === "Wild Shape" && /wild shape/i.test(f.text || ""))) return wildShape(s, c);
     const u = { ["features/" + c.pool + "/used"]: (+pf.used || 0) + c.n }, til = lastsFor(f.text);
-    if (til || /^rage/i.test(f.name)) u["effects/" + uid("e")] = { name: f.name, text: String(f.text || "").slice(0, 400), from: "used", until: til || "1 minute", date: store.get("meta/date") };
+    if (til || /^rage/i.test(f.name)) {
+      // One of each at a time: using it again starts it afresh rather than stacking a second
+      for (const k of activeFx(s, f.name)) u["effects/" + k] = null;
+      u["effects/" + uid("e")] = { name: f.name, text: String(f.text || "").slice(0, 400), from: "used", until: til || "1 minute", date: store.get("meta/date") };
+    }
     save(s.id, u, "using " + f.name);
   });
+  el.querySelectorAll("[data-endfeat]").forEach(b => b.onclick = () => { const u = {}; for (const k of activeFx(s, b.dataset.endfeat)) u["effects/" + k] = null; save(s.id, u, b.dataset.endfeat + " ends"); });
   el.querySelectorAll("[data-breath]").forEach(b => b.onclick = () => {
     const i = +b.dataset.breath, f = feats[i];
     if (!f.max) return save(s.id, { ["features/" + i + "/max"]: 1, ["features/" + i + "/used"]: 1, ["features/" + i + "/refresh"]: f.refresh || "short" }, "a breath weapon");
