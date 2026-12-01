@@ -146,7 +146,12 @@ export function catalogMatch(name) {
   return null;
 }
 /* Containers and what they hold, for ready ammunition. */
-export const CONTAINERS = [{ re: /^quiver/i, holds: "arrow", cap: 20 }, { re: /^bolt case/i, holds: "bolt", cap: 20 }, { re: /^shot bag/i, holds: "gun", cap: 20 }];
+// A container holds what its name says ("Sling pouch (holds 40 sling bullets)"), or its usual count
+export const capOf = (name, cont) => +(String(name || "").match(/holds\s+(\d+)/i) || [])[1] || (cont || {}).cap || 20;
+// Every kind of ammunition has its own worn container: arrows a quiver, bolts a case, balls and
+// scattershot a shot bag, sling bullets a sling pouch, blowgun needles a needle case.
+export const CONTAINERS = [{ re: /^quiver/i, holds: "arrow", cap: 20 }, { re: /^bolt case/i, holds: "bolt", cap: 20 }, { re: /^shot bag/i, holds: "gun", cap: 20 },
+  { re: /^(sling|bullet) pouch/i, holds: "sling", cap: 20 }, { re: /^needle case/i, holds: "needle", cap: 50 }];
 /* A shot bag holds balls or scattershot, one kind at a time: whichever goes in first, until it's empty.
    (A bag from before scattershot was counted apart says holds "ball", and is read as a bag of balls.) */
 const GUN_KINDS = ["ball", "shot"];
@@ -231,7 +236,8 @@ function invPage(at, el) {
     const nm = i.unid && !isKeeper() ? i.unid : i.name;
     const ready = i.holds ? ` <span class="chip good">${(i.holds === "gun" || i.holds === "ball") ? (bagLoad(i) === "shot" ? "scattershot, " : bagLoad(i) ? "balls, " : "empty, ") : ""}ready ${i.ready || 0}/${i.cap || 20}</span> <button class="sm" data-refill="${esc(i.id)}">Refill</button>` : "";
     const charges = i.chargesMax ? ` <span class="tracker"><button class="sm" data-ch="-1" data-i="${esc(i.id)}">-</button>${i.charges ?? i.chargesMax}/${i.chargesMax}<button class="sm" data-ch="1" data-i="${esc(i.id)}">+</button></span>` : "";
-    return `<tr><td><input type="checkbox" class="pick" value="${esc(i.id)}"> ${esc(nm)}${i.unid && isKeeper() ? ` <span class="mini">(shown as "${esc(i.unid)}")</span>` : ""} ${flags}${ready}${charges}${i.notes ? `<div class="mini">${esc(i.notes)}</div>` : ""}</td>
+    const kept = isKeeper() && i.unid ? ` <button class="sm" data-ident="${esc(i.id)}" title="Reveal what it truly is">Identify</button>${i.idNotes ? `<div class="mini"><i>Once identified:</i> ${esc(i.idNotes)}</div>` : ""}` : "";
+    return `<tr><td><input type="checkbox" class="pick" value="${esc(i.id)}"> ${esc(nm)}${i.unid && isKeeper() ? ` <span class="mini">(shown as "${esc(i.unid)}")</span>` : ""} ${flags}${ready}${charges} <button class="sm" data-edit="${esc(i.id)}" title="Edit this item">Edit</button>${kept}${i.notes ? `<div class="mini">${esc(i.notes)}</div>` : ""}</td>
       <td>${fmt(i.qty || 1)}</td><td>${isPc ? `<select data-loc="${esc(i.id)}">${LOCS.map(l => `<option ${i.loc === l ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}</td></tr>`;
   };
   el.innerHTML = `<div class="card"><div class="titlerow"><h2>${esc(cap1(ownerName(at)))}</h2>${isPc ? `<a class="sm" href="#/sheet/${esc(id)}">&larr; ${esc(ownerName(at))}'s sheet</a>` : ""}${pile ? `<label class="inline">${isKeeper() ? `<input type="checkbox" id="reveal" ${pile.revealed ? "checked" : ""}> Revealed` : ""}</label>` : ""}</div>
@@ -245,6 +251,8 @@ function invPage(at, el) {
   const picked = () => [...el.querySelectorAll(".pick:checked")].map(c => Object.assign(store.get("items/" + c.value), { id: c.value }));
   el.querySelectorAll("[data-loc]").forEach(s => s.onchange = () => store.commit({ ["items/" + s.dataset.loc + "/loc"]: s.value }, { label: "moving an item" }));
   el.querySelectorAll("[data-ch]").forEach(b => b.onclick = () => { const i = store.get("items/" + b.dataset.i); store.commit({ ["items/" + b.dataset.i + "/charges"]: Math.max(0, Math.min(i.chargesMax, (i.charges ?? i.chargesMax) + +b.dataset.ch)) }, { label: "a charge" }); });
+  el.querySelectorAll("[data-ident]").forEach(b => b.onclick = () => identify([store.get("items/" + b.dataset.ident)].map((x, k) => Object.assign({ id: b.dataset.ident }, x))));
+  el.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editItemDialog(Object.assign({ id: b.dataset.edit }, store.get("items/" + b.dataset.edit))));
   el.querySelectorAll("[data-refill]").forEach(b => b.onclick = () => refill(at, b.dataset.refill));
   if ($("reveal")) $("reveal").onchange = () => store.commit({ ["piles/" + id + "/revealed"]: $("reveal").checked }, { label: "revealing loot", log: $("reveal").checked ? { kind: "pile", text: say("inv.pileOpen", { pile: pile.name }), place: pile.place } : null });
   if (pid) {
@@ -351,11 +359,11 @@ function buyDialog(at) {
   const fill = () => { const c = cat.find(x => x.name.toLowerCase() === q.value.trim().toLowerCase()); mk.textContent = c ? `Market price: ${C.shells(c.price)} each (${c.shop}, ${c.section}). Change the price if they paid otherwise.` : ""; if (!p.dataset.touched) p.value = c ? c.price * Math.max(1, +nIn.value || 1) : ""; };
   if (q) { q.oninput = fill; q.onchange = fill; nIn.oninput = fill; p.oninput = () => { p.dataset.touched = "1"; }; }
 }
-async function receive(at, name, n, c, paid) {
+export async function receive(at, name, n, c, paid) {
   const u = {}, kind = ammoKind(name), cont = CONTAINERS.find(x => x.re.test(name));
   if (kind) { const count = packCount(name) * n; const left = stowAmmo(at, kind, count, u); if (left) spareInto(at, kind, left, u); await store.commit(u, { label: "buying " + name }); return; }
   const id = uid("i"), f = await itemFacts(name) || {};
-  u["items/" + id] = { name, qty: n, at, loc: "carried", bazaar: c ? c.name : null, paid: paid || 0, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0, arms: !!(c && c.arms), notes: f.notes || "", chargesMax: f.charges || null, charges: f.charges || null };
+  u["items/" + id] = { name, qty: n, at, loc: "carried", bazaar: c ? c.name : null, paid: paid || 0, holds: cont ? cont.holds : null, cap: cont ? capOf(name, cont) : null, ready: 0, arms: !!(c && c.arms), notes: f.notes || "", chargesMax: f.charges || null, charges: f.charges || null };
   await store.commit(u, { label: "buying " + name });
 }
 function spareInto(at, kind, n, u) {
@@ -404,11 +412,11 @@ export async function fireOne(at, kind) {
 }
 function addDialog(at) {
   ask(`<h2>Add an Item</h2><div class="grid"><label>Name</label><input type="text" name="n" required list="bazaarList2" autocomplete="off"><datalist id="bazaarList2">${(CATALOG || []).map(c => `<option value="${esc(c.name)}">`).join("")}</datalist><label>How many</label><input type="number" name="q" min="1" value="1"><label>Notes</label><input type="text" name="notes"><label>Important</label><input type="checkbox" name="imp"><label>Magic</label><input type="checkbox" name="mag"><label>Charges</label><input type="number" name="ch" min="0" placeholder="none">
-    ${isKeeper() ? `<label>Shown to players as</label><input type="text" name="unid" placeholder="leave empty if identified">` : ""}</div><p class="note" id="addHint"></p>`, async fd => {
+    ${isKeeper() ? `<label>Shown to players as</label><input type="text" name="unid" placeholder="leave empty if identified"><label>Notes once identified</label><textarea name="idNotes" rows="2" placeholder="the Keeper's: these replace the notes when it's identified"></textarea>` : ""}</div><p class="note" id="addHint"></p>`, async fd => {
     const name = String(fd.get("n")).trim(), cont = CONTAINERS.find(x => x.re.test(name)), ch = parseInt(fd.get("ch")) || 0, q = Math.max(1, +fd.get("q") || 1);
     const kind = !fd.get("mag") ? ammoKind(name) : null;
     if (kind) return addAmmo(at, kind, q * packCount(name));   // ammunition is counted one by one, in quivers and spare
-    await store.commit({ ["items/" + uid("i")]: { name, qty: q, at, loc: "carried", notes: String(fd.get("notes") || ""), important: !!fd.get("imp"), magic: !!fd.get("mag"), chargesMax: ch || null, charges: ch || null, unid: String(fd.get("unid") || "") || null, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0, bazaar: (catalogMatch(name) || {}).name || null } }, { label: "adding " + name, log: { kind: "item", keeperOnly: hiddenAt(at) || undefined, text: say("inv.added", { item: String(fd.get("unid") || "") || name, who: ownerName(at) }) } });
+    await store.commit({ ["items/" + uid("i")]: { name, qty: q, at, loc: "carried", notes: String(fd.get("notes") || ""), important: !!fd.get("imp"), magic: !!fd.get("mag"), chargesMax: ch || null, charges: ch || null, unid: String(fd.get("unid") || "") || null, idNotes: isKeeper() && fd.get("unid") ? (String(fd.get("idNotes") || "").trim() || null) : null, holds: cont ? cont.holds : null, cap: cont ? capOf(name, cont) : null, ready: 0, bazaar: (catalogMatch(name) || {}).name || null } }, { label: "adding " + name, log: { kind: "item", keeperOnly: hiddenAt(at) || undefined, text: say("inv.added", { item: String(fd.get("unid") || "") || name, who: ownerName(at) }) } });
   }, "Add");
   wireFacts(document.querySelector(".pop input[name=n]"), { notes: "notes", ch: "ch" }, document.getElementById("addHint"));
 }
@@ -467,11 +475,45 @@ function takeDialog(at, items) {
     await store.commit(u, { label: "taking loot", log: { kind: "loot", keeperOnly: hiddenAt(at) || undefined, text: say("inv.taken", { who: cap1(ownerName(to)), items: items.map(i => i.unid || i.name).join(", "), from: ownerName(at) }) } });
   }, "Take");
 }
+/* Identifying: the true name shows, and the notes written for "once identified" take the place of
+   the notes the players had (the Keeper's). One approved log line each. */
+async function identify(items) {
+  const u = {};
+  for (const i of items) { if (!i.unid) continue; u["items/" + i.id + "/unid"] = null; if (i.idNotes) { u["items/" + i.id + "/notes"] = i.idNotes; u["items/" + i.id + "/idNotes"] = null; } }
+  if (!Object.keys(u).length) return;
+  await store.commit(u, { label: "identifying" });
+  for (const i of items.filter(i => i.unid)) store.commit({}, { log: { kind: "identify", text: say("inv.identified", { shown: i.unid, real: i.name }) } });
+}
+/* Editing one item. Players change what they can see; the Keeper also sets what it's shown as and
+   the notes that replace the shown ones once it's identified. */
+function editItemDialog(i) {
+  const k = isKeeper(), hidden = i.unid && !k;
+  const h0 = ask(`<h2>Edit ${esc(hidden ? i.unid : i.name)}</h2><div class="grid">
+    ${hidden ? "" : `<label>Name</label><input type="text" name="name" value="${esc(i.name)}" required>`}
+    <label>How many</label><input type="number" name="qty" min="0" step="any" value="${+i.qty || 1}">
+    <label>Notes</label><textarea name="notes" rows="3">${esc(i.notes || "")}</textarea>
+    ${i.holds ? `<label>Holds</label><input type="number" name="cap" min="1" value="${+i.cap || 20}" title="how many rounds it holds">` : ""}
+    <label>Charges</label><span class="row"><input type="number" name="ch" min="0" value="${i.chargesMax ? (i.charges ?? i.chargesMax) : ""}" style="width:70px"> of <input type="number" name="chMax" min="0" value="${i.chargesMax || ""}" style="width:70px"> <span class="mini">empty = none</span></span>
+    ${k ? `<label>Shown to players as</label><input type="text" name="unid" value="${esc(i.unid || "")}" placeholder="empty = identified">
+    <label>Notes once identified</label><textarea name="idNotes" rows="3" placeholder="the Keeper's: these replace the notes above when it's identified">${esc(i.idNotes || "")}</textarea>` : ""}</div>`, async fd => {
+    const P = "items/" + i.id + "/", u = {}, chMax = parseInt(fd.get("chMax")) || 0;
+    if (!hidden) u[P + "name"] = String(fd.get("name") || i.name).trim() || i.name;
+    const q = parseFloat(fd.get("qty")); u[P + "qty"] = isNaN(q) ? (i.qty || 1) : q;
+    u[P + "notes"] = String(fd.get("notes") || "").trim() || null;
+    if (i.holds) { const cap = Math.max(1, parseInt(fd.get("cap")) || +i.cap || 20); u[P + "cap"] = cap; if ((+i.ready || 0) > cap) toast(`It now holds ${cap}; the ${(+i.ready) - cap} over stay in it until fired.`); }
+    u[P + "chargesMax"] = chMax || null; u[P + "charges"] = chMax ? Math.min(chMax, parseInt(fd.get("ch")) >= 0 ? parseInt(fd.get("ch")) : chMax) : null;
+    if (k) { u[P + "unid"] = String(fd.get("unid") || "").trim() || null; u[P + "idNotes"] = String(fd.get("idNotes") || "").trim() || null; }
+    if (u[P + "qty"] <= 0) return confirmBox("Remove It?", "With none left, it leaves the inventory.", "Remove it", () => store.commit({ ["items/" + i.id]: null }, { label: "removing " + i.name }));
+    // clearing "shown as" here identifies it: the once-identified notes come in unless the notes were changed too
+    if (k && i.unid && !u[P + "unid"]) { if (u[P + "idNotes"] && u[P + "notes"] === (i.notes || null)) { u[P + "notes"] = u[P + "idNotes"]; u[P + "idNotes"] = null; } store.commit({}, { log: { kind: "identify", text: say("inv.identified", { shown: i.unid, real: u[P + "name"] || i.name }) } }); }
+    await store.commit(u, { label: "editing " + (i.unid || i.name) });
+  }, "Keep");
+}
 function markDialog(items) {
   const one = items.length === 1 ? items[0] : {};
   ask(`<h2>Mark</h2><div class="grid"><label>Worn or wielded</label><input type="checkbox" name="worn" ${one.worn ? "checked" : ""}><label>Important</label><input type="checkbox" name="imp" ${one.important ? "checked" : ""}><label>Attuned</label><input type="checkbox" name="att" ${one.attune ? "checked" : ""}>
     ${isKeeper() ? `<label>Shown to players as</label><input type="text" name="unid" value="${esc(one.unid || "")}" placeholder="empty = identified">` : ""}</div>`, async fd => {
-    const u = {}; for (const i of items) { u["items/" + i.id + "/worn"] = !!fd.get("worn"); u["items/" + i.id + "/important"] = !!fd.get("imp"); u["items/" + i.id + "/attune"] = !!fd.get("att"); if (isKeeper()) u["items/" + i.id + "/unid"] = String(fd.get("unid") || "") || null; }
+    const u = {}; for (const i of items) { u["items/" + i.id + "/worn"] = !!fd.get("worn"); u["items/" + i.id + "/important"] = !!fd.get("imp"); u["items/" + i.id + "/attune"] = !!fd.get("att"); if (isKeeper()) { u["items/" + i.id + "/unid"] = String(fd.get("unid") || "") || null; if (i.unid && !fd.get("unid") && i.idNotes) { u["items/" + i.id + "/notes"] = i.idNotes; u["items/" + i.id + "/idNotes"] = null; } } }
     if (isKeeper() && items.some(i => i.unid) && !fd.get("unid")) for (const i of items.filter(i => i.unid)) store.commit({}, { log: { kind: "identify", text: say("inv.identified", { shown: i.unid, real: i.name }) } });
     const att = store.all("items").filter(x => x.attune && !items.find(i => i.id === x.id) && items[0] && x.at === items[0].at).length + (fd.get("att") ? items.length : 0);
     if (att > 3) return toast("Only three things can be attuned at once.");

@@ -125,18 +125,19 @@ A gunsmith can fit a gun with one mod. Every mod is permanent.
 | Dragoon, blunderbuss | 29,000 SH |
 
 # Ammunition
-| Ammunition | Price |
-| --- | --- |
-| Arrows (20) | 95 SH |
-| Blowgun needles (50) | 95 SH |
-| Crossbow bolts (20) | 95 SH |
-| Sling bullets (20) | 4 SH |
-| Balls and powder (20) | 190 SH |
-| Scattershot and powder (20) | 190 SH |
-| Quiver (holds 20 arrows) | 95 SH |
-| Bolt case (holds 20 bolts) | 95 SH |
-| Shot bag and powder horn | 190 SH |
-
+| Ammunition                             | Price  |
+| -------------------------------------- | ------ |
+| Arrows (20)                            | 95 SH  |
+| Blowgun needles (50)                   | 95 SH  |
+| Crossbow bolts (20)                    | 95 SH  |
+| Sling bullets (20)                     | 4 SH   |
+| Balls and powder (20)                  | 190 SH |
+| Scattershot and powder (20)            | 190 SH |
+| Quiver (holds 20 arrows)               | 95 SH  |
+| Bolt case (holds 20 bolts)             | 95 SH  |
+| Shot bag and powder horn               | 190 SH |
+| Sling pouch (holds 40 sling bullets)   | 48 SH  |
+| Needle case (holds 50 blowgun needles) | 95 SH  |
 **Shot bag and powder horn.** A leather bag for balls or scattershot and a stoppered horn of powder, worn together on a baldric. Holds 20 rounds of either balls or scattershot (only one type at a time). The horn's waxed stopper keeps the powder dry in rain and spray. Characters are allowed to equip up to two at a time.
 
 Rounds for ship weapons are sold at [[Ship Supplies#Ammunition|Ship Supplies]]. Guns for a ship's deck are bought through the harbormaster. See [[Ship Weapons]].

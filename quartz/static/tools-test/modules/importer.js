@@ -10,7 +10,7 @@ import { readPdf } from "./import/pdftext.js";
 import { readAurora, isAurora } from "./import/read-aurora.js";
 import { readForm, isFormSheet } from "./import/read-form.js";
 import * as IX from "./index/index.js";
-import { loadCatalog, catalogMatch, CONTAINERS, ammoKind, itemsAt, contsFor, SPARE_NAMES } from "./inventory.js";
+import { loadCatalog, catalogMatch, CONTAINERS, capOf, ammoKind, itemsAt, contsFor, SPARE_NAMES } from "./inventory.js";
 import { sheetOf, ABIL, ABIL_NAME, SKILLS, armorClass } from "./sheet.js";
 
 const FEATURE_TYPES = ["Class Feature", "Archetype Feature", "Racial Trait", "Feat", "Feat Feature", "Background Feature", "Sub Race"];
@@ -319,7 +319,7 @@ export function itemUpdates(at, list, existing = []) {
     if (kind && !cont && !it.magic) { ammo.push([kind, it.qty, it]); continue; }
     const id = uid("i");
     const bz = catalogMatch(it.bazaar || it.name), chg = (String((bz || {}).note || "").match(/(\d+)\s+(uses|charges)\b/i) || [])[1];
-    u["items/" + id] = { chargesMax: chg ? +chg : null, charges: chg ? +chg : null, name: it.name, qty: it.qty, at, loc: it.stored ? "sea chest aboard" : it.from ? "backpack" : "carried", worn: !!it.worn || !!cont, magic: !!it.magic, notes: it.note || "", bazaar: it.bazaar || null, holds: cont ? cont.holds : null, cap: cont ? cont.cap : null, ready: 0 };
+    u["items/" + id] = { chargesMax: chg ? +chg : null, charges: chg ? +chg : null, name: it.name, qty: it.qty, at, loc: it.stored ? "sea chest aboard" : it.from ? "backpack" : "carried", worn: !!it.worn || !!cont, magic: !!it.magic, notes: it.note || "", bazaar: it.bazaar || null, holds: cont ? cont.holds : null, cap: cont ? capOf(it.name, cont) : null, ready: 0 };
     if (cont) conts.push(Object.assign({ id }, u["items/" + id]));
   }
   for (const [kind, n0] of ammo) {
