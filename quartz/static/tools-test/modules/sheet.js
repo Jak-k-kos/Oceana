@@ -343,6 +343,14 @@ function wildShape(s, c) {
   const sel = h0.pop.querySelector("[name=b]"), fill = () => { const b = beasts[sel.value]; for (const [k, v] of [["n", b ? b.name : ""], ["hp", b ? b.hp : ""], ["ac", b ? b.ac : ""], ["at", b ? b.attacks : ""]]) { const x = h0.pop.querySelector(`[name=${k}]`); x.value = v; x.disabled = !!b; } };
   sel.onchange = fill; fill();
 }
+/* Skills A to Z, or grouped under their ability (Strength first): kept per device */
+const SORT_KEY = "oceana-tools-skill-sort";
+const bySkillAbility = () => { try { return localStorage.getItem(SORT_KEY) === "ability"; } catch (e) { return false; } };
+function skillRows(s) {
+  const row = ([k, a, n]) => `<tr><td>${(s.skills || {})[k] === 2 ? "&#9679;&#9679;" : (s.skills || {})[k] ? "&#9679;" : "&#9675;"}</td><td>${n} <span class="mini">(${a})</span></td><td><b>${sgn(skillBonus(s, k))}</b></td></tr>`;
+  if (!bySkillAbility()) return SKILLS.map(row).join("");
+  return ABIL.map(a => { const sk = SKILLS.filter(x => x[1] === a); return sk.length ? `<tr class="grp"><th colspan="3">${esc(ABIL_NAME[a])}</th></tr>` + sk.map(row).join("") : ""; }).join("");
+}
 function mainTab(s, el, { p, ex, exp, lowHp }) {
   const id = s.id, pb = prof(s);
   const hd = {}; for (const c of toArr(s.classes)) { const k = "d" + dieOf(c); hd[k] = (hd[k] || 0) + (+c.level || 0); }
@@ -397,7 +405,7 @@ function mainTab(s, el, { p, ex, exp, lowHp }) {
       <div class="row">Exhaustion <span class="tracker"><button class="sm" data-ex="-1">-</button><b>${ex}</b><button class="sm" data-ex="1">+</button></span>${p ? "" : `<span class="mini">(not in a bunk, so kept on the sheet)</span>`}</div>
       <div class="row">Conditions: ${CONDITIONS.map(c => `<label class="inline mini"><input type="checkbox" data-cond="${esc(c)}" ${toArr(s.conditions).includes(c) ? "checked" : ""}> ${c}</label>`).join("")}</div></div>
     <div class="two">
-      <div><h3 class="sub3">Skills</h3><table class="skills">${SKILLS.map(([k, a, n]) => `<tr><td>${(s.skills || {})[k] === 2 ? "&#9679;&#9679;" : (s.skills || {})[k] ? "&#9679;" : "&#9675;"}</td><td>${n} <span class="mini">(${a})</span></td><td><b>${sgn(skillBonus(s, k))}</b></td></tr>`).join("")}</table></div>
+      <div><div class="titlerow"><h3 class="sub3">Skills</h3><button class="sm" id="skillSort" title="Sort the skills A to Z, or grouped under their ability">${bySkillAbility() ? "A to Z" : "By ability"}</button></div><table class="skills">${skillRows(s)}</table></div>
       <div><h3 class="sub3">Proficiencies and Senses</h3>
         <p><b>Armor:</b> ${esc(toArr((s.profs || {}).armor).join(", ") || "none")}</p><p><b>Weapons:</b> ${esc(toArr((s.profs || {}).weapons).join(", ") || "none")}</p><p><b>Tools:</b> ${esc(toArr((s.profs || {}).tools).join(", ") || "none")}</p>
         <p><b>Languages:</b> ${esc(toArr(s.languages).join(", ") || "none")}</p><p><b>Senses:</b> ${esc(s.senses || "none")}</p>${s.resist ? `<p><b>Resistances and immunities:</b> ${esc(s.resist)}</p>` : ""}</div>
@@ -413,6 +421,7 @@ function mainTab(s, el, { p, ex, exp, lowHp }) {
     <div class="row"><button class="sm" id="addAtk">Add an attack by hand</button></div>
     ${s.companions || store.all("cards").some(c => c.owner === s.id) ? `<h3 class="sub3">Companions</h3><div class="dlist">${store.all("cards").filter(c => c.owner === s.id && !c.archived).map(c => `<div class="drow"><a href="#/card/${esc(c.id)}">${esc(c.name)}</a> <span class="tag">HP ${c.hp}/${c.hpMax}, AC ${c.ac}</span></div>`).join("")}</div>` : ""}`;
   const n = () => Math.max(0, parseInt($("hpN").value) || 0);
+  $("skillSort").onclick = () => { try { localStorage.setItem(SORT_KEY, bySkillAbility() ? "az" : "ability"); } catch (e) { } render(); };
   $("dmg").onclick = () => { let a = n(); if (!a) return;
     if (s.shape) { const left = (+s.shape.hp || 0) - a; if (left > 0) return save(s.id, { "shape/hp": left }, "damage to the beast"); a = -left; save(s.id, { shape: null, ...endShapeFx(s) }, "the beast falls"); toast(`${s.shape.name} drops; ${a} damage carries over to ${s.name}.`); if (!a) return; } let t = +s.temp || 0; const fromT = Math.min(t, a); t -= fromT; a -= fromT; const hp = Math.max(0, (+s.hp || 0) - a); save(s.id, { hp, temp: t }, "damage", hp === 0 && (+s.hp || 0) > 0 ? { kind: "hp", text: say("sheet.down", { name: s.name }), bad: true, person: p && p.id } : null); if (s.conc) toast(`Concentration on ${s.conc}: Constitution save DC ${Math.max(10, Math.floor((fromT + a) / 2))}.`); };
   $("heal").onclick = () => { const a = n(); if (!a) return;

@@ -281,3 +281,5 @@ button:disabled,button[disabled]{opacity:.4;cursor:not-allowed;filter:grayscale(
 table.attacks tr.grp th{text-align:left;font-variant:small-caps;letter-spacing:.04em;padding-top:12px;border-bottom:1px solid var(--line,rgba(127,127,127,.35));color:var(--accent,inherit)}
 table.attacks tr.grp details summary{cursor:pointer}
 .block.shape{border-left:4px solid var(--accent,#5aa)}
+/* Skills grouped under their ability */
+table.skills tr.grp th{text-align:left;font-variant:small-caps;letter-spacing:.04em;padding-top:8px;color:var(--accent,inherit)}
