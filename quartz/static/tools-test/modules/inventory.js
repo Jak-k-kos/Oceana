@@ -90,6 +90,20 @@ export function modsFor(gunName, props) {
     return d ? Object.assign({}, m, { price: d.price }) : null;
   }).filter(Boolean);
 }
+/* A row of Arms and Armor said in full, every column by its name: a weapon's damage and properties,
+   armor's AC, Stealth, Swimming, Strength, and the time to don and to doff it. */
+function armsNote(head, r, pc, wc) {
+  const out = [];
+  head.forEach((h, i) => {
+    if (!i || i === pc || i === wc) return;
+    const v = String(r[i] == null ? "" : r[i]).replace(/\*+/g, "").trim(); if (!v || v === "-") return;
+    const H = String(h).replace(/\*+/g, "").trim();
+    if (/^(damage|properties|effect|range)$/i.test(H)) out.push(/^damage$/i.test(H) ? v : `${H}: ${v}`);
+    else if (/^ac$/i.test(H)) out.push(`AC ${v}`);
+    else out.push(`${H} ${v}`);
+  });
+  return out.join("; ");
+}
 export async function loadCatalog() {
   try {
     const site = await readSite({ only: ["store", "arms", "apothecary", "port"] });
@@ -101,7 +115,7 @@ export async function loadCatalog() {
         if (/services/i.test(t.h1 || "")) continue;                   // services are paid for, not carried
         const pc = col(t.head, /^price$/); if (pc < 0) continue;
         const wc = col(t.head, /^(weight|wt\.?|lbs?\.?)$/i);
-        for (const r of t.rows) { const p = price(r[pc]); if (!r[0] || isNaN(p)) continue; const wt = wc >= 0 ? parseFloat(String(r[wc]).replace(/[^\d.\/]/g, "")) : NaN; out.push({ name: r[0].replace(/\*+/g, ""), price: p, wt: isNaN(wt) ? null : wt, shop: pg.title, section: t.h1, note: r[r.length - 1] !== r[pc] ? r[r.length - 1] : "", ammo: /^ammunition$/i.test(t.h1), arms: /arms and armor/i.test(pg.title) }); }
+        for (const r of t.rows) { const p = price(r[pc]); if (!r[0] || isNaN(p)) continue; const wt = wc >= 0 ? parseFloat(String(r[wc]).replace(/[^\d.\/]/g, "")) : NaN; out.push({ name: r[0].replace(/\*+/g, ""), price: p, wt: isNaN(wt) ? null : wt, shop: pg.title, section: t.h1, note: k === "arms" ? armsNote(t.head, r, pc, wc) : (r[r.length - 1] !== r[pc] ? r[r.length - 1] : ""), ammo: /^ammunition$/i.test(t.h1), arms: /arms and armor/i.test(pg.title) }); }
       }
     }
     // Armor says what it is ("Leather" on the page is "Leather armor" in a pack); Breastplate, Chain mail and the like already do
@@ -224,6 +238,16 @@ function invHome(arg, el) {
   $("toDebts").onclick = () => go("debts"); $("toFlows").onclick = () => go("flows"); $("toPort").onclick = () => go("port");
 }
 
+/* What putting an item on means: armor, shields, quivers and magic are worn; weapons are wielded. */
+function wearKind(i) {
+  if (i.holds) return "wear";
+  const c = catalogMatch(i.bazaar || String(i.name).replace(/\s*\+\d+$/, "")) || {}, sec = String(c.section || "");
+  if (/armou?r|shield/i.test(sec) || /\b(armou?r|shield|mail|breastplate|half plate|splint|plate)\b/i.test(i.name) || i.ac) return "wear";
+  if (c.arms && !/ammunition|thrown gear/i.test(sec)) return "wield";
+  if (/\b(dagger|sword|axe|bow|crossbow|mace|spear|club|staff|hammer|pistol|musket|blunderbuss|rapier|scimitar|trident|whip|sling|javelin|flail|pike|halberd|glaive|lance|sickle|maul|morningstar)\b/i.test(i.name)) return "wield";
+  if (i.magic || i.attune) return "wear";
+  return null;
+}
 function invPage(at, el) {
   const [t, id] = at.split(":");
   if (t === "pile") { const p = store.get("piles/" + id); if (!p || (!p.revealed && !isKeeper())) { el.innerHTML = `<div class="card"><p class="note">Nothing here.</p></div>`; return; } }
@@ -237,7 +261,11 @@ function invPage(at, el) {
     const ready = i.holds ? ` <span class="chip good">${(i.holds === "gun" || i.holds === "ball") ? (bagLoad(i) === "shot" ? "scattershot, " : bagLoad(i) ? "balls, " : "empty, ") : ""}ready ${i.ready || 0}/${i.cap || 20}</span> <button class="sm" data-refill="${esc(i.id)}">Refill</button>` : "";
     const charges = i.chargesMax ? ` <span class="tracker"><button class="sm" data-ch="-1" data-i="${esc(i.id)}">-</button>${i.charges ?? i.chargesMax}/${i.chargesMax}<button class="sm" data-ch="1" data-i="${esc(i.id)}">+</button></span>` : "";
     const kept = isKeeper() && i.unid ? ` <button class="sm" data-ident="${esc(i.id)}" title="Reveal what it truly is">Identify</button>${i.idNotes ? `<div class="mini"><i>Once identified:</i> ${esc(i.idNotes)}</div>` : ""}` : "";
-    return `<tr><td><input type="checkbox" class="pick" value="${esc(i.id)}"> ${esc(nm)}${i.unid && isKeeper() ? ` <span class="mini">(shown as "${esc(i.unid)}")</span>` : ""} ${flags}${ready}${charges} <button class="sm" data-edit="${esc(i.id)}" title="Edit this item">Edit</button>${kept}${i.notes ? `<div class="mini">${esc(i.notes)}</div>` : ""}</td>
+    const skin = /waterskin/i.test(i.name) ? ` <span class="chip${+i.water ? " good" : ""}">${+i.water ? "full" : "empty"}</span>${+i.water ? "" : ` <button class="sm" data-fill="${esc(i.id)}">Fill</button>`}` : "";
+    const packed = i.ration ? ` <span class="chip">eaten first where there's no larder</span>` : "";
+    const wk = isPc ? wearKind(i) : null;
+    const wearBtn = wk ? ` <button class="sm${i.worn ? "" : " primary-sm"}" data-wear="${esc(i.id)}">${i.worn ? (wk === "wield" ? "Put away" : "Take off") : (wk === "wield" ? "Wield" : "Wear")}</button>` : "";
+    return `<tr><td><input type="checkbox" class="pick" value="${esc(i.id)}"> ${esc(nm)}${i.unid && isKeeper() ? ` <span class="mini">(shown as "${esc(i.unid)}")</span>` : ""} ${flags}${ready}${charges}${skin}${packed}${wearBtn} <button class="sm" data-edit="${esc(i.id)}" title="Edit this item">Edit</button>${kept}${i.notes ? `<div class="mini">${esc(i.notes)}</div>` : ""}</td>
       <td>${fmt(i.qty || 1)}</td><td>${isPc ? `<select data-loc="${esc(i.id)}">${LOCS.map(l => `<option ${i.loc === l ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}</td></tr>`;
   };
   el.innerHTML = `<div class="card"><div class="titlerow"><h2>${esc(cap1(ownerName(at)))}</h2>${isPc ? `<a class="sm" href="#/sheet/${esc(id)}">&larr; ${esc(ownerName(at))}'s sheet</a>` : ""}${pile ? `<label class="inline">${isKeeper() ? `<input type="checkbox" id="reveal" ${pile.revealed ? "checked" : ""}> Revealed` : ""}</label>` : ""}</div>
@@ -246,12 +274,15 @@ function invPage(at, el) {
       <div class="row" style="margin-top:6px"><button class="sm" id="coinIn">Add coin</button><button class="sm" id="coinPay">Pay</button><button class="sm" id="coinGive">Give coin</button>${isPc ? "" : `<button class="sm" id="coinSplit">Split</button>`}</div></div>` : ""}
     <h3 class="sub3">Items</h3>
     <div class="tablewrap"><table class="items"><thead><tr><th>Item</th><th>Qty</th><th>${isPc ? "Kept" : ""}</th></tr></thead><tbody>${items.map(row).join("") || `<tr class="empty"><td colspan="3">Nothing here.</td></tr>`}</tbody></table></div>
-    <div class="row"><button id="buy">Buy</button><button id="add">Add</button><button id="sell">Sell picked</button><button id="give">Give picked</button><button id="use">Use one</button><button id="drop" class="danger">Drop picked</button><button id="mark">Mark picked...</button>${t !== "pile" && (!CATALOG || items.some(i => gunOf(i))) ? `<button id="gunsmith">Gunsmith...</button>` : ""}${t !== "pile" ? `<button id="addAmmo">Add ammo</button>` : `<button id="take">Take picked</button>`}</div>
+    <div class="row"><button id="buy">Buy</button><button id="add">Add</button><button id="sell">Sell picked</button><button id="give">Give picked</button><button id="use">Use one</button><button id="drop" class="danger">Drop picked</button><button id="mark">Mark picked...</button>${isPc ? `<button id="drawRat" title="Pack rations and fill waterskins from a ship's or storehouse's stores">Draw rations...</button>` : ""}${t !== "pile" && (!CATALOG || items.some(i => gunOf(i))) ? `<button id="gunsmith">Gunsmith...</button>` : ""}${t !== "pile" ? `<button id="addAmmo">Add ammo</button>` : `<button id="take">Take picked</button>`}</div>
     <h3 class="sub3">Log</h3>${renderLog(entries(pid ? { purse: pid } : { text: ownerName(at) }), { max: 30 })}</div>`;
   const picked = () => [...el.querySelectorAll(".pick:checked")].map(c => Object.assign(store.get("items/" + c.value), { id: c.value }));
   el.querySelectorAll("[data-loc]").forEach(s => s.onchange = () => store.commit({ ["items/" + s.dataset.loc + "/loc"]: s.value }, { label: "moving an item" }));
   el.querySelectorAll("[data-ch]").forEach(b => b.onclick = () => { const i = store.get("items/" + b.dataset.i); store.commit({ ["items/" + b.dataset.i + "/charges"]: Math.max(0, Math.min(i.chargesMax, (i.charges ?? i.chargesMax) + +b.dataset.ch)) }, { label: "a charge" }); });
   el.querySelectorAll("[data-ident]").forEach(b => b.onclick = () => identify([store.get("items/" + b.dataset.ident)].map((x, k) => Object.assign({ id: b.dataset.ident }, x))));
+  el.querySelectorAll("[data-fill]").forEach(b => b.onclick = () => fillDialog(at, b.dataset.fill));
+  if ($("drawRat")) $("drawRat").onclick = () => drawDialog(at);
+  el.querySelectorAll("[data-wear]").forEach(b => b.onclick = () => { const i = store.get("items/" + b.dataset.wear) || {}; store.commit({ ["items/" + b.dataset.wear + "/worn"]: !i.worn }, { label: i.worn ? "taking off " + i.name : "putting on " + i.name }); });
   el.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editItemDialog(Object.assign({ id: b.dataset.edit }, store.get("items/" + b.dataset.edit))));
   el.querySelectorAll("[data-refill]").forEach(b => b.onclick = () => refill(at, b.dataset.refill));
   if ($("reveal")) $("reveal").onchange = () => store.commit({ ["piles/" + id + "/revealed"]: $("reveal").checked }, { label: "revealing loot", log: $("reveal").checked ? { kind: "pile", text: say("inv.pileOpen", { pile: pile.name }), place: pile.place } : null });
@@ -417,6 +448,13 @@ function addDialog(at) {
     ${isKeeper() ? `<label>Notes once identified</label><textarea name="idNotes" rows="2" placeholder="these replace the notes above when it's identified"></textarea>` : ""}
     <label>How many</label><input type="number" name="q" min="1" value="1"><label>Important</label><input type="checkbox" name="imp"><label>Magic</label><input type="checkbox" name="mag"><label>Charges</label><input type="number" name="ch" min="0" placeholder="none"></div><p class="note" id="addHint"></p>`, async fd => {
     const name = String(fd.get("n")).trim(), cont = CONTAINERS.find(x => x.re.test(name)), ch = parseInt(fd.get("ch")) || 0, q = Math.max(1, +fd.get("q") || 1);
+    // Shells typed as an item are coin: "shells", "SH", "250 SH" (a real one off the beach is a "sea shell")
+    const coin = name.replace(/,/g, "").match(/^(\d+)?\s*(shells?|sh)$/i);
+    if (coin && !fd.get("mag")) {
+      const n = (coin[1] ? +coin[1] : 1) * q, pid = purseId(at);
+      if (!pid) return toast("Coin goes in a purse or a chest. Add it there, or call a real one a sea shell.");
+      return addCoins(pid, C.standard(n), "added by hand");
+    }
     const kind = !fd.get("mag") ? ammoKind(name) : null;
     if (kind) return addAmmo(at, kind, q * packCount(name));   // ammunition is counted one by one, in quivers and spare
     await store.commit({ ["items/" + uid("i")]: { name, qty: q, at, loc: "carried", notes: String(fd.get("notes") || ""), important: !!fd.get("imp"), magic: !!fd.get("mag"), chargesMax: ch || null, charges: ch || null, unid: String(fd.get("unid") || "") || null, idNotes: isKeeper() && fd.get("unid") ? (String(fd.get("idNotes") || "").trim() || null) : null, holds: cont ? cont.holds : null, cap: cont ? capOf(name, cont) : null, ready: 0, bazaar: (catalogMatch(name) || {}).name || null } }, { label: "adding " + name, log: { kind: "item", keeperOnly: hiddenAt(at) || undefined, text: say("inv.added", { item: String(fd.get("unid") || "") || name, who: ownerName(at) }) } });
@@ -489,6 +527,57 @@ async function identify(items) {
 }
 /* Editing one item. Players change what they can see; the Keeper also sets what it's shown as and
    the notes that replace the shown ones once it's identified. */
+/* ---------------- Carried rations and waterskins ----------------
+   Packed rations go with a character; where they sleep with no larder to feed them (ashore, or fed
+   elsewhere), dawn eats one of these first, and a full waterskin is drunk. */
+const larderPlaces = () => places().filter(p => (p.kind === "ship" || p.kind === "store") && store.get("holds/" + p.id));
+function drawDialog(at) {
+  const lp = larderPlaces(), here = (personOfAt(at) || {}).place || "";
+  if (!lp.length) return toast("No ship or storehouse has stores to draw from.");
+  const skins = itemsAt(at).filter(i => /waterskin/i.test(i.name) && !+i.water);
+  ask(`<h2>Draw Rations</h2><div class="grid"><label>From</label><select name="p">${lp.map(p => `<option value="${esc(p.id)}" ${p.id === here ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+    <label>Food rations</label><input type="number" name="f" min="0" value="3"><label>Waterskins to fill</label><input type="number" name="w" min="0" max="${skins.length}" value="${skins.length}" ${skins.length ? "" : "disabled"}></div>
+    <p class="note">${skins.length ? `${skins.length} empty waterskin${skins.length === 1 ? "" : "s"}: one water ration fills each.` : "No empty waterskins to fill."} Packed rations are eaten first at dawn wherever there's no larder to feed them.</p>`, async fd => {
+    const L = await import("./larder.js"), pid = fd.get("p"), f = Math.max(0, parseInt(fd.get("f")) || 0), w = Math.min(skins.length, Math.max(0, parseInt(fd.get("w")) || 0)), who = ownerName(at);
+    const u = {}; let note = [];
+    if (f) { const r = await L.packRations(pid, false, f, who); if (r.got) { const ex = itemsAt(at).find(i => i.ration === "food"); if (ex) u["items/" + ex.id + "/qty"] = (+ex.qty || 0) + r.got; else u["items/" + uid("i")] = { name: "Packed rations", qty: r.got, at, loc: "backpack", ration: "food", notes: "One a day. Eaten at dawn where there's no larder." }; note.push(`${r.got} food ration${r.got === 1 ? "" : "s"}`); } else toast("No food in those stores."); }
+    if (w) { const r = await L.packRations(pid, true, w, who); for (const sk of skins.slice(0, r.got)) u["items/" + sk.id + "/water"] = 1; if (r.got) note.push(`${r.got} waterskin${r.got === 1 ? "" : "s"} filled`); else toast("No water in those stores."); }
+    if (Object.keys(u).length) await store.commit(u, { label: "drawing rations", log: { kind: "item", text: `${cap1(who)} draws ${note.join(" and ")} from the stores of ${(place(pid) || {}).name}.` } });
+  }, "Draw them");
+}
+const personOfAt = at => at.startsWith("pc:") ? linkedTo("pc", at.slice(3)) : null;
+function fillDialog(at, id) {
+  const i = store.get("items/" + id) || {}, lp = larderPlaces(), here = personOfAt(at) ? personOfAt(at).place : "";
+  const fill = (why) => store.commit({ ["items/" + id + "/water"]: 1 }, { label: "filling a waterskin", log: { kind: "item", text: `${cap1(ownerName(at))} fills a waterskin${why}.` } });
+  const h = ask(`<h2>Fill the Waterskin</h2><div class="choices">
+    ${lp.length ? `<button type="submit" class="choice" value="x-larder">From the stores of ${esc((lp.find(p => p.id === here) || lp[0]).name)}</button>` : ""}
+    <button type="submit" class="choice" value="x-buy">Buy a skin fill (${C.shells(ruleNum("water", "skin_fill", 4))})</button>
+    <button type="submit" class="choice" value="x-free">From a stream or a well (no cost)</button></div>`, () => { }, "Close", { noCancel: true });
+  h.pop.querySelectorAll(".choices button").forEach(b => b.onclick = async ev => {
+    ev.preventDefault(); h.close(); const v = b.value.slice(2);
+    if (v === "larder") { const L = await import("./larder.js"), pid = (lp.find(p => p.id === here) || lp[0]).id, r = await L.packRations(pid, true, 1, ownerName(at)); if (!r.got) return toast("No water in those stores."); fill(` from the stores of ${(place(pid) || {}).name}`); }
+    else if (v === "buy") payDialog(ruleNum("water", "skin_fill", 4), purseId(at), "a skin fill of water", () => fill(""));
+    else fill("");
+  });
+}
+/* At dawn, a PC with no larder feeding them eats a packed ration and drinks a full waterskin, if they carry them. */
+function dawnCarried(ctx, p, pid) {
+  if (!p.link || p.link.type !== "pc") return;
+  const hold = ctx.get("holds/" + pid), pl = ctx.get("places/" + pid) || {};
+  if (hold && (pl.kind === "ship" || pl.kind === "store") && !p.ash) return;   // the larder feeds them
+  const at = "pc:" + p.link.id, its = store.all("items").filter(i => i.at === at), name = (store.get("sheets/" + p.link.id) || {}).name || "Someone", bits = [];
+  const food = its.find(i => i.ration === "food" && (+ctx.get("items/" + i.id + "/qty") || 0) > 0);
+  if (food) { const q = +ctx.get("items/" + food.id + "/qty") - 1; if (q > 0) ctx.set("items/" + food.id + "/qty", q); else ctx.set("items/" + food.id, null); bits.push("eats a packed ration"); }
+  const skin = its.find(i => /waterskin/i.test(i.name) && +ctx.get("items/" + i.id + "/water"));
+  if (skin) { ctx.set("items/" + skin.id + "/water", 0); bits.push("drains a waterskin"); }
+  if (bits.length) ctx.line(`${name} ${bits.join(" and ")}.`, { place: pid });
+}
+/* Custom armor: its AC worked out like the Arms page's ("12 + Dex (max 2)", "+2" for a shield). */
+function armorFields(ac) {
+  ac = ac || {};
+  return `<label>Armor AC</label><span class="row"><input type="number" name="acBase" min="0" max="30" value="${ac.base || ""}" placeholder="none" style="width:64px" title="base AC (a shield: its bonus)"><label class="inline mini"><input type="checkbox" name="acDex" ${ac.dex ? "checked" : ""}> + Dex</label><label class="inline mini">max <input type="number" name="acMax" min="0" max="10" value="${ac.max ?? ""}" style="width:52px" placeholder="none"></label><label class="inline mini"><input type="checkbox" name="acShield" ${ac.shield ? "checked" : ""}> a shield (adds)</label><select name="acSwim" title="in the water"><option value="" ${!ac.swim ? "selected" : ""}>Swims fine</option><option value="Disadvantage" ${ac.swim === "Disadvantage" ? "selected" : ""}>Disadvantage to swim</option><option value="Sinks" ${ac.swim === "Sinks" ? "selected" : ""}>Sinks</option></select></span>`;
+}
+const armorFrom = fd => { const b = parseInt(fd.get("acBase")); if (!b) return null; const mx = parseInt(fd.get("acMax")); return { base: b, dex: !!fd.get("acDex"), max: isNaN(mx) ? null : mx, shield: !!fd.get("acShield"), swim: String(fd.get("acSwim") || "") || null }; };
 function editItemDialog(i) {
   const k = isKeeper(), hidden = i.unid && !k;
   const h0 = ask(`<h2>Edit ${esc(hidden ? i.unid : i.name)}</h2><div class="grid">
@@ -498,6 +587,7 @@ function editItemDialog(i) {
     ${k ? `<label>Notes once identified</label><textarea name="idNotes" rows="3" placeholder="these replace the notes above when it's identified">${esc(i.idNotes || "")}</textarea>` : ""}
     <label>How many</label><input type="number" name="qty" min="0" step="any" value="${+i.qty || 1}">
     ${i.holds ? `<label>Holds</label><input type="number" name="cap" min="1" value="${+i.cap || 20}" title="how many rounds it holds">` : ""}
+    ${armorFields(i.ac)}
     <label>Charges</label><span class="row"><input type="number" name="ch" min="0" value="${i.chargesMax ? (i.charges ?? i.chargesMax) : ""}" style="width:70px"> of <input type="number" name="chMax" min="0" value="${i.chargesMax || ""}" style="width:70px"> <span class="mini">empty = none</span></span></div>`, async fd => {
     const P = "items/" + i.id + "/", u = {}, chMax = parseInt(fd.get("chMax")) || 0;
     if (!hidden) u[P + "name"] = String(fd.get("name") || i.name).trim() || i.name;
@@ -506,6 +596,7 @@ function editItemDialog(i) {
     if (i.holds) { const cap = Math.max(1, parseInt(fd.get("cap")) || +i.cap || 20); u[P + "cap"] = cap; if ((+i.ready || 0) > cap) toast(`It now holds ${cap}; the ${(+i.ready) - cap} over stay in it until fired.`); }
     u[P + "chargesMax"] = chMax || null; u[P + "charges"] = chMax ? Math.min(chMax, parseInt(fd.get("ch")) >= 0 ? parseInt(fd.get("ch")) : chMax) : null;
     if (k) { u[P + "unid"] = String(fd.get("unid") || "").trim() || null; u[P + "idNotes"] = String(fd.get("idNotes") || "").trim() || null; }
+    u[P + "ac"] = armorFrom(fd);
     if (u[P + "qty"] <= 0) return confirmBox("Remove It?", "With none left, it leaves the inventory.", "Remove it", () => store.commit({ ["items/" + i.id]: null }, { label: "removing " + i.name }));
     // clearing "shown as" here identifies it: the once-identified notes come in unless the notes were changed too
     if (k && i.unid && !u[P + "unid"]) { if (u[P + "idNotes"] && u[P + "notes"] === (i.notes || null)) { u[P + "notes"] = u[P + "idNotes"]; u[P + "idNotes"] = null; } store.commit({}, { log: { kind: "identify", text: say("inv.identified", { shown: i.unid, real: u[P + "name"] || i.name }) } }); }
@@ -633,6 +724,7 @@ register({
   routes: { inv: (arg, el) => arg ? invPage(arg, el) : invHome(arg, el), debts: debtsPage, flows: flowsPage, port: portPage },
   dawnPlace: [(ctx, pid) => { (ctx.__placesWoke = ctx.__placesWoke || []).push(pid); }, dawnFlows],
   dawnAfter: [dawnAfter],
+  dawnPerson: [dawnCarried],
   placeParts: [pid => [...store.all("items").filter(i => i.at === "chest:" + pid).map(i => "items/" + i.id), "purses/chest-" + pid, ...store.all("flows").filter(f => f.place === pid).map(f => "flows/" + f.id)]],
   start: loadCatalog,
 });

@@ -108,18 +108,43 @@ export function berthWarn(pid) {
 }
 
 /* ---------------- Crew Bonus and wages ---------------- */
+/* What a soul aboard does in a fight at sea: folded into the Crew Bonus, acting on their own,
+   a passenger, or out of action. PCs are always themselves. Set on the person (p.role); older
+   records fall back to what they said before (row.solo, a card's out-of-action box). */
+export const ROLES = { bonus: "In the Crew Bonus", own: "Acts on their own", passenger: "Passenger", out: "Out of action" };
+export const ROLE_CHIP = { bonus: "crew bonus", own: "on their own", passenger: "passenger", out: "out of action" };
+export function roleOf(p) {
+  if (!p) return "passenger";
+  if (p.link && p.link.type === "pc") return "pc";
+  const row = store.get("rows/" + p.row) || {};
+  if (p.link && p.link.type === "card") {
+    const c = store.get("cards/" + p.link.id) || {};
+    if (c.outOfAction || c.archived) return "out";
+    if (p.role) return p.role;
+    return c.companion || c.crew === false ? "passenger" : "own";   // a named shipmate acts on their own unless folded in
+  }
+  if (p.role) return p.role;
+  if (p.out) return "out";
+  if (!row.template) return "passenger";
+  return row.solo ? "own" : "bonus";
+}
 export function crewAboard(pid) {
   const ps = peopleAt(pid);
   const pcs = ps.filter(p => p.link && p.link.type === "pc" && !(store.get("sheets/" + p.link.id) || {}).archived);
-  const npcs = ps.filter(p => !(p.link && p.link.type === "pc"));
-  const able = npcs.filter(p => {
-    if (p.link && p.link.type === "card") { const c = store.get("cards/" + p.link.id) || {}; return !c.outOfAction && !c.companion && c.crew !== false; }
-    const row = store.get("rows/" + p.row) || {}; return !!row.template && !p.out && !row.solo;   // hands acting on their own aren't in the Crew Bonus
-  });
+  const able = ps.filter(p => roleOf(p) === "bonus");
+  const own = ps.filter(p => roleOf(p) === "own").length;
   const pl = place(pid) || {}, max = pl.maxCrew || 0;
-  const usable = max ? Math.max(0, Math.min(able.length, max - pcs.length)) : able.length;
+  const usable = max ? Math.max(0, Math.min(able.length, max - pcs.length - own)) : able.length;
   const bonus = pcs.length ? Math.floor(usable / pcs.length) : 0;
-  return { pcs: pcs.length, able: able.length, usable, bonus, leftover: usable - bonus * pcs.length, max, over: max && (pcs.length + able.length) > max };
+  // The players may split the bonus unevenly (pl.cbSplit = { "pc:<sheet id>": n }); it can't hand out more than there is
+  const keys = pcs.map(p => "pc:" + p.link.id), split = pl.cbSplit || null;
+  let per = Object.fromEntries(keys.map(k => [k, bonus])), given = bonus * keys.length, uneven = false;
+  if (split && keys.some(k => split[k] != null)) {
+    const want = Object.fromEntries(keys.map(k => [k, Math.max(0, +split[k] || 0)])), tot = keys.reduce((a, k) => a + want[k], 0);
+    if (tot <= usable) { per = want; given = tot; uneven = true; }
+  }
+  const of = k => per[k] || 0;
+  return { pcs: pcs.length, able: able.length, own, usable, bonus, per, of, uneven, leftover: usable - given, max, over: max && (pcs.length + able.length + own) > max };
 }
 
 /* ---------------- Pages ---------------- */
@@ -170,6 +195,12 @@ function whoWords(ps) {
   if (parts.length > 5) { const rest = parts.length - 4; return parts.slice(0, 4).join(", ") + ` and ${rest} others`; }
   return parts.length < 2 ? parts.join("") : parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1];
 }
+function roleChip(ps) {
+  const rs = ps.map(roleOf).filter(r => r !== "pc"); if (!rs.length) return "";
+  const kinds = [...new Set(rs)];
+  if (kinds.length === 1) return `<span class="chip role-${kinds[0]}">${ROLE_CHIP[kinds[0]]}</span>`;
+  return kinds.map(k => `<span class="chip role-${k}">${rs.filter(r => r === k).length} ${ROLE_CHIP[k]}</span>`).join("");
+}
 function chipsOf(p, pid, inGroup) {
   const c = [];
   if (p.flux) c.push(`<span class="chip dis">Bilge Flux${p.fluxLv ? `, ${p.fluxLv} from it` : ""}</span>`);
@@ -182,6 +213,7 @@ function chipsOf(p, pid, inGroup) {
   if ((p.re || p.rd) && !inGroup) c.push(`<span class="chip">Larder rolls ${p.re && p.rd ? "all saves" : p.re ? "exhaustion" : "disease"}</span>`);
   if (p.rested === false) c.push(`<span class="chip">Kept the watch</span>`);
   if ((p.ex || 0) >= 6) c.push(`<span class="chip dis">Six levels</span>`);
+  if (inGroup && roleOf(p) !== "pc") c.push(`<span class="chip role-${roleOf(p)}">${ROLE_CHIP[roleOf(p)]}</span>`);
   if (p.link) c.push(p.link.type === "pc" ? `<a class="chip good" href="#/sheet/${esc(p.link.id)}">sheet</a>` : `<a class="chip" href="#/card/${esc(p.link.id)}">card</a>`);
   return c.length ? `<div class="chips">${c.join("")}</div>` : "";
 }
@@ -212,7 +244,7 @@ export function drawBunks(el, pid, opts = {}) {
     const id1 = one ? `data-pid="${esc(p0.id)}"` : rid;
     h += `<div class="bunk${ps.some(sick) ? " sick" : ""}${one ? " one" : ""}${one && OPEN_P.has(p0.id) ? " tk" : ""}" ${rid}><div class="bmain">
       <div class="ord"><button class="ar" data-bk="up" ${rid} ${ri ? "" : "disabled"} aria-label="Up">&#9650;</button><button class="ar" data-bk="down" ${rid} ${ri < rows.length - 1 ? "" : "disabled"} aria-label="Down">&#9660;</button></div>
-      <div class="who">${esc(one ? personName(p0, r) : r.name)}${one ? ` <button class="linkish tkbtn" data-bk="popen" data-pid="${esc(p0.id)}">${OPEN_P.has(p0.id) ? "&#9662; ticks" : "&#9656; ticks"}</button>` : ` <span class="cnt">&times; ${ps.length}</span>`}${r.solo ? `<span class="chip">on their own</span>` : ""}${gchips}</div>
+      <div class="who">${esc(one ? personName(p0, r) : r.name)}${one ? ` <button class="linkish tkbtn" data-bk="popen" data-pid="${esc(p0.id)}">${OPEN_P.has(p0.id) ? "&#9662; ticks" : "&#9656; ticks"}</button>` : ` <span class="cnt">&times; ${ps.length}</span>`}${roleChip(ps)}${gchips}</div>
       <label class="f"><span class="lbl">Food</span>${sel("food", p0.food, id1, !one && !same("food"))}</label>
       <label class="w"><span class="lbl">Water</span>${sel("water", p0.water, id1, !one && !same("water"))}</label>
       <label class="x"><span class="lbl">Exh</span>${one ? `<input type="number" data-b="ex" ${id1} min="0" max="6" value="${p0.ex || 0}">` : `<span class="mixed">${lo === hi ? lo : lo + " to " + hi}</span>`}</label>
@@ -287,8 +319,8 @@ function bunkMenu(pid, rid, id) {
   if (id) opts.push(["name", "Name"], ["con", "Con save and advantage"], ["split", "Split off"], ["move", "Move to another place"], ["leave", "Leave"]);
   else if (one) opts.push(["rename", "Rename"], ["con", "Con save and advantage"], ["move", "Move to another place"], ["combine", "Combine with another row"], ["leave", "Leave"]);
   else opts.push(["rename", "Rename the group"], ["more", "Take more aboard"], ["role", "Crew role and wages"], ["move", "Move how many"], ["combine", "Combine with another row"], ["leave", "Leave how many"]);
-  // A hired hand can act on their own (their own roll, by their stat block) instead of feeding the Crew Bonus
-  if (row.template && (one || !id)) opts.splice(opts.length - 1, 0, ["solo", row.solo ? "Back into the Crew Bonus" : one ? "Acts on their own (out of the Crew Bonus)" : "Act on their own (split off one with Split off first to free just one)"]);
+  // What they do in a fight at sea (not for PCs)
+  if (ps.some(q => roleOf(q) !== "pc") && (id ? roleOf(store.get("people/" + id)) !== "pc" : true)) opts.splice(opts.length - 1, 0, ["role2", "In a fight at sea: crew bonus, own, passenger, out"]);
   const p = id ? Object.assign(store.get("people/" + id), { id }) : (one ? ps[0] : null);
   const h = ask(`<h2>${esc(id ? personName(p, row) : one ? personName(ps[0], row) : row.name)}</h2><div class="choices">${opts.map(([v, t]) => `<button type="submit" class="choice" value="x-${v}">${esc(t)}</button>`).join("")}</div>`, () => { }, "Close", { noCancel: true });
   h.pop.querySelectorAll(".choices button").forEach(b => b.onclick = ev => {
@@ -301,7 +333,28 @@ function bunkMenu(pid, rid, id) {
     else if (v === "combine") combineDialog(pid, rid);
     else if (v === "more") moreDialog(pid, rid);
     else if (v === "role") roleDialog(pid, rid);
-    else if (v === "solo") store.commit({ ["rows/" + rid + "/solo"]: !row.solo }, { label: row.solo ? "back into the Crew Bonus" : "acting on their own" });
+    else if (v === "role2") roleInFight(pid, id ? [id] : ps.filter(q => roleOf(q) !== "pc").map(q => q.id));
+  });
+}
+/* Dock: the whole crew eats and sleeps ashore (fed elsewhere); Cast Off brings them back to the stores. */
+export const docked = pid => { const ps = peopleAt(pid); return ps.length > 0 && ps.every(p => p.ash); };
+export function dockToggle(pid) {
+  const ps = peopleAt(pid), on = !docked(pid), u = {};
+  for (const p of ps) u["people/" + p.id + "/ash"] = on;
+  return store.commit(u, { label: on ? "docking" : "casting off", log: { kind: "place", text: on ? `${placeName(pid)} ties up; the whole crew goes ashore.` : `The crew comes back aboard ${placeName(pid)}.`, place: pid } });
+}
+export function roleInFight(pid, ids, after) {
+  const ps = ids.map(i => Object.assign({}, store.get("people/" + i), { id: i })), now = [...new Set(ps.map(roleOf))];
+  const h = ask(`<h2>In a Fight at Sea</h2><p class="sub">${esc(ps.length === 1 ? personName(ps[0]) : ps.length + " souls")}. Only those in the Crew Bonus are folded into it; those on their own take their own rolls.</p><div class="choices">${Object.entries(ROLES).map(([k, t]) => `<button type="submit" class="choice${now.length === 1 && now[0] === k ? " on" : ""}" value="x-${k}">${esc(t)}</button>`).join("")}</div>`, () => { }, "Close", { noCancel: true });
+  h.pop.querySelectorAll(".choices button").forEach(b => b.onclick = async ev => {
+    ev.preventDefault(); h.close(); const k = b.value.slice(2), u = {};
+    for (const p of ps) {
+      u["people/" + p.id + "/role"] = k;
+      if (p.link && p.link.type === "card") { const c = store.get("cards/" + p.link.id) || {}; if (!!c.outOfAction !== (k === "out")) u["cards/" + p.link.id + "/outOfAction"] = k === "out"; }
+    }
+    const who = ps.length === 1 ? personName(ps[0]) : ps.length + " souls";
+    await store.commit(u, { label: "a role at sea", log: { kind: "crew", text: `${who} ${ps.length === 1 ? "is" : "are"} now ${k === "bonus" ? "in the Crew Bonus" : k === "own" ? "acting on their own" : k === "passenger" ? "a passenger" + (ps.length === 1 ? "" : "s") : "out of action"} at ${placeName(pid)}.`, place: pid } });
+    if (after) after();
   });
 }
 function renameDialog(pid, rid, id) {

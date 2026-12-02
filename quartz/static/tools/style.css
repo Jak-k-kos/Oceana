@@ -283,3 +283,25 @@ table.attacks tr.grp details summary{cursor:pointer}
 .block.shape{border-left:4px solid var(--accent,#5aa)}
 /* Skills grouped under their ability */
 table.skills tr.grp th{text-align:left;font-variant:small-caps;letter-spacing:.04em;padding-top:8px;color:var(--accent,inherit)}
+/* Fire: a card for each gun */
+.guncards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;margin:8px 0}
+.guncard{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+.guncard.fired{opacity:.62}
+.guncard .firegrid{margin:6px 0 4px}
+.chip.role-bonus{border-color:#6b8f5a}
+.chip.role-own{border-color:#5a7a9f}
+.chip.role-passenger{opacity:.8}
+.chip.role-out{border-color:#a05050}
+/* The Keeper's Screen */
+.cabintabs{margin-bottom:10px}
+table.screen-party td{vertical-align:top}
+table.screen-party .knote{width:150px;min-height:2.4em;font-size:.85rem}
+.chip.warnchip{border-color:#b5832d;background:rgba(181,131,45,.15)}
+.block.env.on{border-color:var(--accent)}
+.envlist{margin:4px 0 8px 1.1em;padding:0}
+.envlist li{margin:3px 0}
+table.reftable td{padding:3px 8px;vertical-align:top;border-bottom:1px solid var(--line)}
+table.reftable td:first-child{white-space:nowrap;font-weight:600}
+details.ref{margin:4px 0}
+details.ref summary{cursor:pointer}
+@media (max-width:600px){table.screen-party .knote{width:110px}}

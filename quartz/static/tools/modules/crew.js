@@ -13,6 +13,7 @@ import { isKeeper } from "../core/keeper.js";
 import { go } from "../core/app.js";
 import { readSite, price, col } from "../core/bazaar.js";
 import { linkedTo, places, addRow, personName, PLACE_EXTRAS } from "./people.js";
+import { armsFor } from "./sheet.js";
 
 /* ---------------- Wages, read live from Port of Call ---------------- */
 let WAGES = null;
@@ -96,6 +97,8 @@ function cardPage(id, el) {
     <div class="row" style="margin-top:6px"><span class="mini">Conditions:</span> <input type="text" id="conds" value="${esc((c.conditions || []).join(", "))}" placeholder="poisoned, prone..."></div>
     ${blockHtml(c)}
     ${c.notes ? `<p class="note">${esc(c.notes)}</p>` : ""}
+    <h3 class="sub3">Arms</h3>${(c.gear || []).length ? `<div class="dlist">${c.gear.map((g, k) => `<div class="drow"><div class="row" style="justify-content:space-between"><span>${esc(g.name)}${g.from ? ` <span class="mini">(from ${esc(g.fromName || "")})</span>` : ""}</span><button class="sm" data-unarm="${k}">${g.from ? "Give it back" : "Take it off"}</button></div></div>`).join("")}</div>` : `<p class="note">Nothing handed to them yet.</p>`}
+    <div class="row"><button class="sm" id="armBtn">Arm them...</button></div>
     <div class="row"><button id="editCard">Edit the card</button>${person ? "" : (c.archived ? "" : `<button id="signOn">Sign on to a bunk</button>`)}${c.archived ? "" : `<button id="archive" class="danger">Lay this card away</button>`}</div></div>`;
   const set = (k, v, label) => store.commit({ ["cards/" + id + "/" + k]: v }, { label });
   $("hp").onchange = () => set("hp", parseInt($("hp").value) || 0, "hit points");
@@ -103,9 +106,46 @@ function cardPage(id, el) {
   $("ooa").onchange = () => store.commit({ ["cards/" + id + "/outOfAction"]: $("ooa").checked }, { label: "out of action", log: { kind: "crew", text: say($("ooa").checked ? "crew.outOfAction" : "crew.backInAction", { name: c.name }), place: person && person.place } });
   if ($("paid")) $("paid").onchange = () => set("paid", $("paid").checked, "paid at dawn");
   $("conds").onchange = () => set("conditions", $("conds").value.split(",").map(s => s.trim()).filter(Boolean), "conditions");
+  $("armBtn").onclick = () => armDialog(c);
+  el.querySelectorAll("[data-unarm]").forEach(b => b.onclick = () => unarm(c, +b.dataset.unarm));
   $("editCard").onclick = () => isKeeper() ? editCardDialog(c) : snark("papers", "Unhand Those Papers!", "I put the quill down", "Hit points, conditions and the ticks are yours to change; the rest of the card is the Keeper's.");
   if ($("signOn")) $("signOn").onclick = () => ask(`<h2>Sign On</h2><div class="grid"><label>At</label><select name="p">${places().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></div>`, fd => addRow(fd.get("p"), { name: c.name, link: { type: "card", id } }), "Sign on");
   if ($("archive")) $("archive").onclick = () => { if (!isKeeper()) return snark("papers", "Unhand Those Papers!", "I put the quill down"); confirmTwice("Lay This Card Away?", `${c.name} leaves the crew book (archived, not deleted).`, "Lay it away", () => set("archived", { way: "retire", at: Date.now() }, "laying a card away")); };
+}
+/* Handing a weapon to a card: from someone's inventory (the item moves to them) or just written on.
+   The attack is worked out from their scores: the better of Str and Dex for finesse, Dex for ranged
+   and guns, plus their proficiency (+2 unless the card says otherwise). */
+function weaponAttack(c, name) {
+  const w = armsFor(name) || {}, props = String(w.props || ""), sc = c.scores || {};
+  const m = a => Math.floor(((+sc[a] || 10) - 10) / 2);
+  const ranged = /ammunition|range|firearm|gun|pistol|musket|bow|sling/i.test(props + " " + (w.cat || "") + " " + name) && !/thrown/i.test(props);
+  const ab = ranged ? m("dex") : /finesse/i.test(props) ? Math.max(m("str"), m("dex")) : m("str"), pb = +c.prof || 2;
+  const magic = +(String(name).match(/\+(\d)\b/) || [])[1] || 0;
+  return { name, bonus: ab + pb + magic, damage: w.dice ? `${w.dice}${ab + magic ? (ab + magic > 0 ? "+" : "") + (ab + magic) : ""} ${w.type || ""}`.trim() : "", note: props, gear: true };
+}
+async function armDialog(c) {
+  const I = await import("./inventory.js");
+  const sources = [...store.all("sheets").filter(s => !s.archived).map(s => ["pc:" + s.id, s.name]), ["chest:party", "the Party Chest"], ...places().filter(p => p.kind !== "ashore").map(p => ["chest:" + p.id, "the chest at " + p.name])];
+  const opts = [];
+  for (const [at, nm] of sources) for (const i of I.itemsAt(at)) if (armsFor(i.name) || /pistol|musket|blunderbuss|gun|bow|sword|axe|dagger|spear|club|mace|hammer|cutlass|rapier/i.test(i.name)) opts.push([i.id, `${i.name}${(+i.qty || 1) > 1 ? " (one of " + i.qty + ")" : ""}, from ${nm}`]);
+  ask(`<h2>Arm ${esc(c.name)}</h2><div class="grid"><label>Hand them</label><select name="src"><option value="">Just write one on</option>${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>
+    <label>Or name it</label><input type="text" name="n" placeholder="Pistol, Cutlass..."></div><p class="note">The attack is worked out from their scores. A weapon from someone's inventory leaves it until it's given back.</p>`, async fd => {
+    const src = fd.get("src"), it = src ? Object.assign({ id: src }, store.get("items/" + src)) : null, name = it ? it.name : String(fd.get("n") || "").trim();
+    if (!name) return toast("Pick a weapon or name one.");
+    const gear = (c.gear || []).concat([{ name, bazaar: it ? it.bazaar || null : null, from: it ? it.at : null, fromName: it ? I.ownerName(it.at) : null, notes: it ? it.notes || "" : "" }]);
+    const atk = (c.attacks || []).concat([weaponAttack(c, name)]);
+    const u = { ["cards/" + c.id + "/gear"]: gear, ["cards/" + c.id + "/attacks"]: atk };
+    if (it) { if ((+it.qty || 1) > 1) u["items/" + it.id + "/qty"] = (+it.qty || 1) - 1; else u["items/" + it.id] = null; }
+    await store.commit(u, { label: "arming " + c.name, log: { kind: "crew", text: it ? `${c.name} takes ${name} from ${I.ownerName(it.at)}.` : `${c.name} is armed with ${name}.` } });
+  }, "Hand it over");
+}
+async function unarm(c, k) {
+  const I = await import("./inventory.js"), g = (c.gear || [])[k]; if (!g) return;
+  const gear = c.gear.filter((x, j) => j !== k), ai = (c.attacks || []).findIndex(a => a.gear && a.name === g.name);
+  const attacks = (c.attacks || []).filter((a, j) => j !== ai);
+  const u = { ["cards/" + c.id + "/gear"]: gear, ["cards/" + c.id + "/attacks"]: attacks };
+  if (g.from) u["items/" + uid("i")] = { name: g.name, qty: 1, at: g.from, loc: "carried", notes: g.notes || "", bazaar: g.bazaar || null };
+  await store.commit(u, { label: "taking back " + g.name, log: { kind: "crew", text: g.from ? `${c.name} gives ${g.name} back to ${I.ownerName(g.from)}.` : `${c.name} puts down ${g.name}.` } });
 }
 function editCardDialog(c) {
   const sc = c.scores || {};

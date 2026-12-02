@@ -30,7 +30,7 @@ export const MARKUP = `<div class="wrap" id="harborView" hidden>
   <div class="kicker" id="kicker">The Ship's Larder</div>
   <div class="titlerow">
     <h1 id="shipTitle">A Ship</h1>
-    <div class="row"><a class="sm" id="shipActLink" href="#" hidden>Ship Actions</a><a class="sm" id="bunksLink" href="#">The Bunks</a><button class="sm" id="papersBtn">Ship's Papers</button></div>
+    <div class="row"><a class="sm" id="shipActLink" href="#" hidden>Ship Actions</a><a class="sm" id="bunksLink" href="#">The Bunks</a><button class="sm" id="dockBtn" hidden>Dock</button><button class="sm" id="papersBtn">Ship's Papers</button></div>
   </div>
   <p class="sub" id="holdSub">Wherein every barrel, crate and bale is counted, and the slow, patient hunger of the sea is reckoned each morning.</p>
 

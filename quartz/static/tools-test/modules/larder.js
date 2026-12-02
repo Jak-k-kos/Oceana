@@ -19,7 +19,7 @@ import { SITE_BASE as TOOLS_SITE_BASE } from "../config.js";
 import { ruleNum } from "../core/text.js";
 import { CATALOG_DATA, SHIP_TYPES as SHIP_TYPES_DATA } from "./larder/catalog.js";
 import { cap, lc, rnd, esc, fmt, clone, when, tonsText, tonsW, deal, say, sellLines, cookEnd, line, LOG, one, vb, pln, nv, keepOn, both, eg } from "./larder/words.js";
-import { places, place as placeRec, personName, drawBunks, PLACE_EXTRAS, peopleAt } from "./people.js";
+import { places, place as placeRec, personName, drawBunks, PLACE_EXTRAS, peopleAt, docked, dockToggle } from "./people.js";
 import { dawnDialog } from "./dawn.js";
 import { payDialog, addCoins, allPurses } from "./inventory.js";
 import * as COINS from "../core/coins.js";
@@ -2489,12 +2489,15 @@ function showHold(id) {
   $("harborView").hidden = true; $("holdView").hidden = false;
   const sa = $("shipActLink"); sa.hidden = isStore(SHIPS[id]); sa.href = "#/ship/" + encodeURIComponent(id);
   $("bunksLink").href = "#/place/" + encodeURIComponent(id); $("bunksLink").textContent = isStore(SHIPS[id]) ? "Who's Kept Here" : "The Bunks";
+  dockLabel();
   fillCats(); fillItems(false); render();
 }
-function refreshHold() { if (!SHIPID) return; S = loadHold(SHIPID, storeGet); render(); }
+function refreshHold() { if (!SHIPID) return; S = loadHold(SHIPID, storeGet); render(); dockLabel(); }
+function dockLabel() { const b = $("dockBtn"); if (!b || !SHIPID) return; const pl = store.get("places/" + SHIPID) || {}; b.hidden = pl.kind !== "ship" || !peopleAt(SHIPID).length; b.textContent = docked(SHIPID) ? "Cast Off (all back aboard)" : "Dock (whole crew ashore)"; }
 
 /* ---------------- Wiring ---------------- */
 $("dawnBtn").onclick = () => dawnDialog(SHIPID);
+$("dockBtn").onclick = () => { if (SHIPID) dockToggle(SHIPID).then(dockLabel); };
 $("dmgBtn").onclick = damage;
 $("harborBtn").onclick = () => appGo("larder");
 $("dayIn").onchange = e => { const v = Math.max(1, parseInt(e.target.value) || 1); act(() => { S.day = v; }, null, { label: "the day of the voyage" }); };
@@ -2657,6 +2660,43 @@ export async function stowHarvest(pid, goods, opts = {}) {
   return out;
 }
 /* Fire n rounds of an item from a place's hold, as the old Weapons tab did. Returns how many went. */
+/* Rations packed out of the hold for someone to carry (food, or water for skins): taken from the
+   lots the crew would eat first. Returns how many rations came out and what they were. */
+export async function packRations(pid, drink, n, who) {
+  let got = 0; const names = new Set();
+  await onHold(pid, () => {
+    while (got < n - 1e-9) {
+      const lots = S.lots.filter(l => feedableAny(l, drink) && avail(l, false) > 0).sort((a, b) => urgency(a) - urgency(b) || (a.form === "cargo") - (b.form === "cargo"));
+      const l = lots[0]; if (!l) break;
+      const it = item(l.item);
+      let k = unitsForRations(it, n - got); k = Math.min(k, avail(l, false)); if (k <= 0) break;
+      take(l, k, false); jot("rem", l.item, k); got += k * it.rat; names.add(lc(it.name));
+    }
+    if (!got) return false;
+    logLine(`${who || "Someone"} packs ${fmt(Math.floor(got + 1e-9))} ${drink ? "water " : ""}ration${Math.floor(got + 1e-9) === 1 ? "" : "s"} out of the stores (${[...names].join(", ")}).`);
+  });
+  return { got: Math.floor(got + 1e-9), names: [...names] };
+}
+/* How many days the stores would feed everyone at this place as they're set to eat now. */
+export function storeDays(pid) {
+  if (!store.get("holds/" + pid)) return null;
+  return standing(pid, () => {
+    let food = 0, water = 0, nf = 0, nw = 0;
+    for (const l of S.lots) { const it = item(l.item); if (!it) continue; if (feedableAny(l, false)) food += avail(l, false) * it.rat; if (feedableAny(l, true)) water += avail(l, false) * it.rat; }
+    for (const x of people()) { if (x.p.ash) continue; nf += wantF(x.p) || 0; nw += wantW(x.p) || 0; }
+    return { food, water, perDayFood: nf, perDayWater: nw, foodDays: nf ? Math.floor(food / nf + 1e-9) : null, waterDays: nw ? Math.floor(water / nw + 1e-9) : null };
+  });
+}
+export const hasLarder = pid => hasHold(pid) && !!store.get("holds/" + pid);
+/* Spend n of an item from a place's hold (repair stores and the like); returns how many were there. */
+export async function useFromHold(pid, id, n) {
+  let got = 0;
+  await onHold(pid, () => {
+    const have = itemAvail(id); if (have <= 0) return false;
+    const k = Math.min(n, have); takeAcross(id, k); jot("rem", id, k); got = k;
+  });
+  return got;
+}
 export async function fireFromHold(pid, id, n) {
   let got = 0;
   await onHold(pid, () => {

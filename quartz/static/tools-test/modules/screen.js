@@ -1,0 +1,378 @@
+/* The Keeper's Screen: the whole table at a glance, opened first in the Keeper's Cabin.
+   data/screen/env/{id}      an environment note read in the browser: { name, any, desc, rows[], every[], always[], dm, on }
+   data/screen/counters/{id} a hand counter: { name, n }
+   data/combat/round         the round of the fight (the Owlbear tracker keeps it too)
+   sheets/{id}/kNote         the Keeper's own note on a character
+   Hidden things here are hidden from the pages, not from someone who reads the raw data. */
+import { store } from "../core/store.js";
+import { $, esc, uid, fmt, rnd, roll, toArr, sum, lc } from "../core/util.js";
+import { say, ruleNum, ruleSection } from "../core/text.js";
+import { ask, toast, confirmBox, tell, closeAll } from "../core/ui.js";
+import { isKeeper } from "../core/keeper.js";
+import * as C from "../core/coins.js";
+import { places, place, peopleAt, personName, linkedTo, crewAboard, roleOf, ROLE_CHIP } from "./people.js";
+import { sheetOf, ABIL, ABIL_NAME, SKILLS, mod, prof, saveBonus, skillBonus, passive, initiative, slotMax, pact, saveDCOf, personOf, keeperRefresh, shortRestDialog, CONDITIONS } from "./sheet.js";
+import { addCoins } from "./inventory.js";
+import { dawnDialog } from "./dawn.js";
+
+const sgn = n => (n >= 0 ? "+" : "") + n;
+const sheetsLive = () => store.all("sheets").filter(s => !s.archived).map(s => sheetOf(s.id)).filter(Boolean).sort((a, b) => String(a.name).localeCompare(b.name));
+const cardsLive = () => store.all("cards").filter(c => !c.archived);
+const where = id => { const p = personOf(id); return p ? place(p.place) : null; };
+const cardWhere = id => { const p = linkedTo("card", id); return p ? place(p.place) : null; };
+const OPEN_KEY = "oceana-tools-screen-open";
+const openSet = () => { try { return new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || "[]")); } catch (e) { return new Set(); } };
+const toggleOpen = k => { const s = openSet(); s.has(k) ? s.delete(k) : s.add(k); try { localStorage.setItem(OPEN_KEY, JSON.stringify([...s])); } catch (e) { } };
+
+/* ---------------- The page ---------------- */
+export function screenPage(el) {
+  const ss = sheetsLive(), cards = cardsLive(), round = +store.get("combat/round") || 0;
+  const pls = places().filter(p => !p.scuttled), ships = pls.filter(p => p.kind === "ship" && !p.test);
+  const peopled = pls.filter(p => peopleAt(p.id).length);
+  el.innerHTML = `<div class="screen">
+  <div class="card"><div class="titlerow"><h2>The Keeper's Screen</h2><div class="row"><span class="tracker">Round <button class="sm" id="rdDown">-</button><b>${round || "-"}</b><button class="sm" id="rdUp">+</button></span><button class="sm" id="rdEnd" ${round ? "" : "disabled"}>End the fight</button></div></div>
+    <div class="row"><button class="primary" id="dawnAll">Dawn Breaks...</button>${peopled.map(p => `<button class="sm" data-dawn="${esc(p.id)}">Dawn at ${esc(p.name)}</button>`).join("")}</div>
+    <div class="row"><button class="sm" id="hurt">Damage or heal...</button><button class="sm" id="area">An area or a save...</button><button class="sm" id="group">Group check...</button><button class="sm" id="coin">Give coin...</button><button class="sm" id="shortRest">Short rest...</button><button class="sm" id="refresh">Refresh (long rest)...</button></div></div>
+
+  <div class="card"><h3>The Party</h3>${partyTable(ss)}</div>
+
+  <div class="card"><h3 class="sub3">Crew and Companions</h3>${crewTable(cards)}</div>
+
+  <div class="card"><h3 class="sub3">Ships</h3>${shipsTable(ships)}</div>
+
+  <div class="card"><div class="titlerow"><h3 class="sub3">Weather and the Sea</h3><button class="sm" id="envAdd">Add from a note...</button></div>${weatherHtml(ships)}${envHtml(round)}${countersHtml()}</div>
+
+  <div class="card"><div class="titlerow"><h3 class="sub3">Loot Piles</h3><button class="sm" id="pileNew">Make a loot pile</button></div>${pilesHtml()}</div>
+
+  <div class="card"><h3 class="sub3">Reference</h3>${refHtml()}</div>
+  </div>`;
+  wire(el, ss, cards, ships);
+}
+
+/* ---------------- The party ---------------- */
+function slotsText(s) {
+  const mx = slotMax(s), used = s.slots || {}, out = [];
+  mx.forEach((n, i) => { if (n) out.push(`${i + 1}: ${n - (+used[i + 1] || 0)}/${n}`); });
+  const pc = pact(s); if (pc) out.push(`pact ${pc.n - (+s.pact || 0)}/${pc.n} (lv ${pc.lv})`);
+  return out.join(" &middot; ");
+}
+const usesText = s => toArr(s.features).filter(f => f.max).map(f => `${esc(f.name)} ${Math.max(0, f.max - (+f.used || 0))}/${f.max}`).join(" &middot; ");
+function partyTable(ss) {
+  if (!ss.length) return `<p class="note">No characters yet.</p>`;
+  const rows = ss.map(s => {
+    const p = personOf(s.id), pl = p ? place(p.place) : null, ex = p ? p.ex || 0 : 0, dc = saveDCOf(s);
+    const fx = Object.values(s.effects || {}).filter(Boolean).map(e => `<span class="chip">${esc(e.name)}${e.until ? ` <span class="mini">(${esc(e.until)})</span>` : ""}</span>`).join("");
+    const conds = toArr(s.conditions).map(c => `<span class="chip bad">${esc(c)}</span>`).join("");
+    const down = (+s.hp || 0) <= 0 && (+s.hpMax || 0) > 0;
+    const ds = s.death || {};
+    return `<tr data-sid="${esc(s.id)}">
+      <td><input type="checkbox" class="pick" value="${esc(s.id)}"></td>
+      <td><a href="#/sheet/${esc(s.id)}"><b>${esc(s.name)}</b></a><div class="mini">${pl ? esc(pl.name) : "not anywhere"}</div></td>
+      <td class="${down ? "warn" : ""}"><b>${fmt(+s.hp || 0)}</b>/${fmt(+s.hpMax || 0)}${+s.temp ? ` <span class="chip good">+${s.temp}</span>` : ""}${down ? `<div class="mini">saves: ${+ds.s || 0} pass, ${+ds.f || 0} fail</div>` : ""}</td>
+      <td><b>${s.ac ?? "-"}</b></td>
+      <td class="mini">Perc ${passive(s, "perception")}<br>Ins ${passive(s, "insight")}<br>Inv ${passive(s, "investigation")}</td>
+      <td>${dc != null ? `<b>${dc}</b>` : "-"}<div class="mini">init ${sgn(initiative(s))}</div></td>
+      <td class="mini">${ABIL.map(a => `${a.toUpperCase()} ${sgn(saveBonus(s, a))}`).join("<br>")}</td>
+      <td class="mini">${esc(s.speed && s.speed.walk ? s.speed.walk + " ft" : "30 ft")}${s.senses ? `<br>${esc(s.senses)}` : ""}</td>
+      <td>${conds}${s.conc ? `<span class="chip warnchip">Concentrating: ${esc(s.conc)}</span>` : ""}${ex ? `<span class="chip bad">Exhaustion ${ex}</span>` : ""}${fx}</td>
+      <td class="mini">${slotsText(s) || ""}${usesText(s) ? `<div>${usesText(s)}</div>` : ""}</td>
+      <td><span class="tracker"><button class="sm" data-insp="${esc(s.id)}" data-n="-1">-</button><b>${+s.insp || 0}</b><button class="sm" data-insp="${esc(s.id)}" data-n="1">+</button></span></td>
+      <td><textarea class="knote" data-knote="${esc(s.id)}" rows="2" placeholder="Keeper's note">${esc(s.kNote || "")}</textarea></td></tr>`;
+  }).join("");
+  return `<div class="tablewrap"><table class="screen-party"><thead><tr><th><input type="checkbox" id="pickAll" title="Tick everyone"></th><th>Who</th><th>HP</th><th>AC</th><th>Passives</th><th>Save DC</th><th>Saves</th><th>Speed</th><th>Effects</th><th>Slots and uses</th><th>Insp.</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+/* ---------------- Crew and companions ---------------- */
+function crewTable(cards) {
+  if (!cards.length) return `<p class="note">No crew cards.</p>`;
+  const rows = cards.map(c => {
+    const pl = cardWhere(c.id), p = linkedTo("card", c.id), r = p ? roleOf(p) : (c.companion ? "passenger" : null);
+    return `<tr><td><input type="checkbox" class="cpick" value="${esc(c.id)}"></td><td><a href="#/card/${esc(c.id)}">${esc(c.name)}</a><div class="mini">${esc(c.role || "")}${c.companion ? " (companion)" : ""}${pl ? " &middot; " + esc(pl.name) : ""}</div></td>
+      <td><b>${fmt(+c.hp || 0)}</b>/${fmt(+c.hpMax || 0)}${+c.temp ? ` +${c.temp}` : ""}</td><td>${esc(c.ac ?? "-")}</td>
+      <td>${r ? `<span class="chip role-${r}">${esc(ROLE_CHIP[r] || r)}</span>` : ""}${toArr(c.conditions).map(x => `<span class="chip bad">${esc(x)}</span>`).join("")}${c.outOfAction ? `<span class="chip bad">out of action</span>` : ""}</td></tr>`;
+  }).join("");
+  return `<div class="tablewrap"><table class="screen-crew"><thead><tr><th><input type="checkbox" id="cpickAll"></th><th>Who</th><th>HP</th><th>AC</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div><p class="mini">Ticked crew are hit along with the ticked party by Damage and An area.</p>`;
+}
+
+/* ---------------- Ships ---------------- */
+let DAYS = {};
+function shipsTable(ships) {
+  if (!ships.length) return `<p class="note">No ships on the register.</p>`;
+  return `<div class="tablewrap"><table><thead><tr><th>Ship</th><th>Hull</th><th>Crew</th><th>Food</th><th>Water</th></tr></thead><tbody>${ships.map(pl => {
+    const st = pl.stats || {}, hull = pl.hull != null ? pl.hull : st.hullMax, cb = crewAboard(pl.id), aboard = cb.pcs + cb.able + cb.own, d = DAYS[pl.id];
+    const low = st.minCrew && aboard < st.minCrew;
+    return `<tr><td><a href="#/ship/${esc(pl.id)}"><b>${esc(pl.name)}</b></a></td><td>${hull != null ? fmt(hull) : "-"}${st.hullMax ? " / " + fmt(st.hullMax) : ""}${st.hullMax && hull != null && hull < st.hullMax / 2 ? ` <span class="chip bad">below half: max speed halved</span>` : ""}</td>
+      <td class="${low ? "warn" : ""}">${aboard} aboard${pl.maxCrew ? " of " + pl.maxCrew : ""}${low ? `<div class="mini">needs ${st.minCrew} able to sail</div>` : ""}<div class="mini">${cb.pcs} PC${cb.pcs === 1 ? "" : "s"}, ${cb.able} in the bonus, ${cb.own} on their own</div></td>
+      <td>${d ? (d.foodDays != null ? `${d.foodDays} day${d.foodDays === 1 ? "" : "s"}` : "no one eating") : "-"}</td><td>${d ? (d.waterDays != null ? `${d.waterDays} day${d.waterDays === 1 ? "" : "s"}` : "no one drinking") : "-"}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
+}
+async function loadDays(ships, el) {
+  try { const L = await import("./larder.js"); let changed = false; for (const pl of ships) { const d = L.storeDays(pl.id); if (JSON.stringify(d) !== JSON.stringify(DAYS[pl.id])) { DAYS[pl.id] = d; changed = true; } } if (changed && el.isConnected) screenPage(el); } catch (e) { }
+}
+
+/* ---------------- Weather ---------------- */
+function weatherHtml(ships) {
+  if (!ships.length) return "";
+  const r0 = store.get("rounds/" + ships[0].id) || {}, ticks = Object.entries(ruleSection("sail_dc"));
+  return `<div class="row"><label class="inline">Wind for every ship <select id="wxWind">${["dead", "light", "medium", "heavy"].map(w => `<option value="${w}" ${(r0.wind || "light") === w ? "selected" : ""}>${w[0].toUpperCase() + w.slice(1)}</option>`).join("")}</select></label></div>
+    <div class="choices">${ticks.map(([n, v]) => `<label class="inline"><input type="checkbox" data-wx="${esc(n)}" ${(r0.ticks || {})[n.replace(/[.#$\[\]/]/g, "_")] || (r0.ticks || {})[n] ? "checked" : ""}> ${esc(n.replace(/\s*\((weather|environment)\)/i, ""))} ${+v >= 0 ? "+" : ""}${esc(v)}</label>`).join("")}</div>
+    <p class="mini">These set the Sail DC on every ship's Ship Actions page at once.</p>`;
+}
+
+/* Environment notes: read from the vault file in the browser, kept as a short rundown by initiative count. */
+const WORDN = { second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, other: 2 };
+const short = (t, n = 170) => { t = String(t || "").replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2").replace(/\*\*/g, "").replace(/\s+/g, " ").trim(); if (t.length <= n) return t; const cut = t.slice(0, n); const dot = cut.lastIndexOf(". "); return (dot > 60 ? cut.slice(0, dot + 1) : cut.replace(/\s+\S*$/, "") + "..."); };
+export function parseEnvNote(md, fileName) {
+  const text = String(md || "").replace(/\r/g, "");
+  const fm = text.match(/^---\n([\s\S]*?)\n---/), title = fm && (fm[1].match(/^title:\s*(.+)$/m) || [])[1];
+  const dmParts = []; const body = text.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/%%([\s\S]*?)%%/g, (m, x) => { dmParts.push(x.trim()); return ""; });
+  const name = (title || (body.match(/^#\s+(.+)$/m) || [])[1] || String(fileName || "Weather").replace(/\.md$/i, "")).trim();
+  const any = (body.match(/^\*\(([^)]*)\)\*\s*$/m) || [])[1] || "";
+  const desc = short((body.match(/\*\*Description:\*\*\s*(.+)/) || [])[1] || "", 150);
+  const section = h => { const m = body.split(new RegExp("^#\\s+" + h + "[^\\n]*$", "mi"))[1]; return m ? m.split(/^#\s+/m)[0] : ""; };
+  const bullets = t => t.split(/\n/).filter(l => /^\s*-\s+\*\*/.test(l) && !/^\s{2,}|\t/.test(l.replace(/^(\s*)-/, "$1"))).map(l => { const m = l.match(/^\s*-\s+\*\*(.+?)\*\*\s*(.*)$/); return m ? { head: m[1].replace(/:$/, "").trim(), text: m[2].trim() } : null; }).filter(Boolean);
+  const subs = t => { const out = {}; let cur = null; for (const l of t.split(/\n/)) { const top = l.match(/^-\s+\*\*(.+?)\*\*/); if (top) { cur = top[1].replace(/:$/, "").trim(); continue; } const sb = l.match(/^\s+[-*]\s+(.*)$/); if (cur && sb) (out[cur] = out[cur] || []).push(short(sb[1], 110)); } return out; };
+  const rows = [], every = [], always = [];
+  const act = section("Active Elements"), actSubs = subs(act);
+  for (const b of bullets(act)) {
+    const m = b.head.match(/^(.*?)\s*\((?:(Ship|Character)\s+)?Initiative\s+(\d+)([^)]*)\)\s*$/i);
+    const nm = m ? m[1].trim() : b.head, count = m ? +m[3] : null, phase = m && m[2] ? lc(m[2]) : "ship", extra = m && m[4] ? m[4].replace(/^,\s*/, "").trim() : "";
+    rows.push({ name: nm, count, phase, when: extra, text: short(b.text), subs: actSubs[b.head] || [] });
+  }
+  for (const b of bullets(section("Dynamic Elements"))) {
+    const e = (b.text + " " + b.head).match(/every\s+(\d+)(?:st|nd|rd|th)?\s+rounds?|every\s+(second|third|fourth|fifth|sixth|other)\s+round/i);
+    every.push({ name: b.head, n: e ? (+e[1] || WORDN[lc(e[2])]) : null, text: short(b.text) });
+  }
+  for (const b of bullets(section("Constant Elements"))) always.push({ name: b.head, text: short(b.text, 140) });
+  rows.sort((a, b) => (b.count ?? -1) - (a.count ?? -1));
+  return { name, any, desc, rows, every, always, dm: dmParts.join("\n\n").slice(0, 3000) };
+}
+function envHtml(round) {
+  const envs = Object.entries(store.get("screen/env") || {}).filter(([k, e]) => e && k[0] !== "_" && typeof e === "object");
+  if (!envs.length) return `<p class="note">No environment notes yet. Add one from your DM Notes to see its rundown here.</p>`;
+  const open = openSet();
+  return envs.map(([id, e]) => {
+    const on = !!e.on, cnt = (store.get("screen/envCount/" + id) || {});
+    const ev = toArr(e.every).map((x, k) => {
+      const n = x.n, auto = n && round ? (round % n === 0 ? 0 : n - (round % n)) : null, hand = cnt[k];
+      return `<li><b>${esc(x.name)}</b>${n ? ` <span class="chip ${auto === 0 ? "warnchip" : ""}">${auto === 0 ? "this round" : auto != null ? `in ${auto} round${auto === 1 ? "" : "s"}` : `every ${n} rounds`}</span>` : ""} <span class="tracker mini">count <button class="sm" data-ec="${esc(id)}" data-k="${k}" data-n="-1">-</button><b>${hand || 0}</b><button class="sm" data-ec="${esc(id)}" data-k="${k}" data-n="1">+</button></span> ${esc(x.text)}</li>`;
+    }).join("");
+    return `<div class="block env${on ? " on" : ""}"><div class="titlerow"><h3>${esc(e.name)}${e.any ? ` <span class="mini">(${esc(e.any)})</span>` : ""}</h3><div class="row"><label class="inline"><input type="checkbox" data-envon="${esc(id)}" ${on ? "checked" : ""}> In play</label><button class="linkish" data-envopen="${esc(id)}">${open.has("env" + id) || on ? "hide" : "show"}</button><button class="sm danger" data-envdel="${esc(id)}">Remove</button></div></div>
+      ${open.has("env" + id) || on ? `${e.desc ? `<p class="mini"><i>${esc(e.desc)}</i></p>` : ""}
+      <ul class="envlist">${toArr(e.rows).map(r => `<li><span class="chip">${r.count != null ? `${r.phase === "character" ? "" : "Ship "}${r.count}` : "?"}</span> <b>${esc(r.name)}</b>${r.when ? ` <span class="mini">(${esc(r.when)})</span>` : ""}: ${esc(r.text)}${toArr(r.subs).length ? `<ul>${r.subs.map(x => `<li class="mini">${esc(x)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ul>
+      ${ev ? `<p class="sub3">Now and then</p><ul class="envlist">${ev}</ul>` : ""}
+      ${toArr(e.always).length ? `<p class="sub3">Always</p><ul class="envlist">${e.always.map(x => `<li><b>${esc(x.name)}:</b> ${esc(x.text)}</li>`).join("")}</ul>` : ""}
+      ${e.dm ? `<details><summary class="mini">Your hidden notes</summary><p class="mini" style="white-space:pre-wrap">${esc(e.dm)}</p></details>` : ""}` : ""}</div>`;
+  }).join("");
+}
+function countersHtml() {
+  const cs = Object.entries(store.get("screen/counters") || {}).filter(([k, c]) => c && k[0] !== "_" && typeof c === "object");
+  return `<div class="row" style="margin-top:8px">${cs.map(([id, c]) => `<span class="tracker">${esc(c.name)} <button class="sm" data-ct="${esc(id)}" data-n="-1">-</button><b>${+c.n || 0}</b><button class="sm" data-ct="${esc(id)}" data-n="1">+</button><button class="linkish" data-ctdel="${esc(id)}" title="Remove">x</button></span>`).join("")}<button class="sm" id="ctAdd">A counter...</button></div>`;
+}
+
+/* ---------------- Loot piles ---------------- */
+function pilesHtml() {
+  const ps = Object.entries(store.get("piles") || {}).filter(([k, p]) => p && k[0] !== "_" && typeof p === "object" && !p.gone);
+  if (!ps.length) return `<p class="note">No loot piles.</p>`;
+  return `<div class="dlist">${ps.map(([id, p]) => { const n = store.all("items").filter(i => i.at === "pile:" + id).length; return `<div class="drow"><div class="row" style="justify-content:space-between"><span><a href="#/inv/pile:${esc(id)}"><b>${esc(p.name)}</b></a> <span class="tag">${n} item${n === 1 ? "" : "s"}${p.place ? " &middot; " + esc((place(p.place) || {}).name || "") : ""}</span></span><span class="row"><label class="inline"><input type="checkbox" data-reveal="${esc(id)}" ${p.revealed ? "checked" : ""}> Revealed</label><a class="sm" href="#/inv/pile:${esc(id)}">Fill or hand out</a></span></div></div>`; }).join("")}</div>`;
+}
+
+/* ---------------- Reference ---------------- */
+const REF = [
+  ["Conditions", [
+    ["Blinded", "Can't see; fails checks that need sight. Attacks against it have advantage, its attacks have disadvantage."],
+    ["Charmed", "Can't attack the charmer or target them with harmful effects. The charmer has advantage on social checks with it."],
+    ["Deafened", "Can't hear; fails checks that need hearing."],
+    ["Frightened", "Disadvantage on checks and attacks while the source is in sight. Can't willingly move closer to it."],
+    ["Grappled", "Speed 0. Ends if the grappler is incapacitated or it's moved out of reach."],
+    ["Incapacitated", "No actions or reactions."],
+    ["Invisible", "Can't be seen without magic or a special sense; heavily obscured for hiding. Its attacks have advantage, attacks against it disadvantage."],
+    ["Paralyzed", "Incapacitated, can't move or speak. Fails Str and Dex saves. Attacks against it have advantage; a hit from within 5 ft is a critical hit."],
+    ["Petrified", "Turned to stone: incapacitated, unaware, resists all damage, immune to poison and disease. Fails Str and Dex saves; attacks against it have advantage."],
+    ["Poisoned", "Disadvantage on attack rolls and ability checks."],
+    ["Prone", "Can only crawl; standing costs half its speed. Disadvantage on its attacks. Attacks from within 5 ft have advantage, from farther disadvantage."],
+    ["Restrained", "Speed 0. Its attacks have disadvantage, attacks against it advantage. Disadvantage on Dex saves."],
+    ["Stunned", "Incapacitated, can't move, speaks falteringly. Fails Str and Dex saves; attacks against it have advantage."],
+    ["Unconscious", "Incapacitated, drops what it holds, falls prone. Fails Str and Dex saves. Attacks have advantage; a hit from within 5 ft is a critical hit."]]],
+  ["Exhaustion", [["1", "Disadvantage on ability checks."], ["2", "Speed halved."], ["3", "Disadvantage on attack rolls and saving throws."], ["4", "Hit point maximum halved."], ["5", "Speed reduced to 0."], ["6", "Death."], ["", "The effects stack. A long rest with food and drink removes one level."]]],
+  ["Cover", [["Half", "+2 to AC and Dex saves (a low wall, a creature, a ship's rail)."], ["Three-quarters", "+5 to AC and Dex saves (a portcullis, an arrow slit, a thick mast)."], ["Total", "Can't be targeted directly."]]],
+  ["Typical DCs", [["Very easy", "5"], ["Easy", "10"], ["Medium", "15"], ["Hard", "20"], ["Very hard", "25"], ["Nearly impossible", "30"]]],
+  ["Objects", [["AC by material", "Cloth, paper, rope 11; crystal, glass, ice 13; wood, bone 15; stone 17; iron, steel 19; mithral 21; adamantine 23."], ["HP (fragile / resilient)", "Tiny 2 (1d4) / 5 (2d4); Small 3 (1d6) / 10 (3d6); Medium 4 (1d8) / 18 (4d8); Large 5 (1d10) / 27 (5d10)."]]],
+  ["Improvised Damage", [["1d10", "Burned by coals, hit by a falling bookcase, pricked by a poison needle."], ["2d10", "Struck by lightning, stumbling into a fire pit."], ["4d10", "Hit by falling rubble in a collapsing tunnel, a vat of acid."], ["10d10", "Crushed by walls, whirling steel blades, wading through lava."], ["18d10", "Submerged in lava, hit by a crashing flying fortress."], ["24d10", "Tumbling into a vortex of fire, crushed by a godlike creature."]]],
+  ["Falling and Breath", [["Falling", "1d6 bludgeoning per 10 ft fallen, to 20d6. Lands prone unless it avoids the damage."], ["Holding breath", "1 + Con modifier minutes (at least 30 seconds)."], ["Suffocating", "Then Con modifier rounds (at least 1); at the start of the next turn it drops to 0 HP and is dying."]]],
+  ["Travel Pace", [["Fast", "400 ft a minute, 4 miles an hour, 30 miles a day. -5 to passive Perception."], ["Normal", "300 ft a minute, 3 miles an hour, 24 miles a day."], ["Slow", "200 ft a minute, 2 miles an hour, 18 miles a day. Able to use Stealth."], ["Forced march", "Past 8 hours, each extra hour: Con save DC 10 + 1 per extra hour, or a level of exhaustion."]]],
+  ["Light and Vision", [["Bright light", "Normal sight."], ["Dim light", "Lightly obscured: disadvantage on Wisdom (Perception) checks that rely on sight."], ["Darkness", "Heavily obscured: effectively blinded. Darkvision sees darkness as dim light, in shades of grey."]]],
+  ["Ship Rules", [
+    ["The round", "Character Phase first (everyone takes a turn, mostly Crew Actions), then the Ship Phase (ships act by their initiative)."],
+    ["Sail", "DC 10 Str (Water Vehicles). A pass gives a Speed Unit of movement, a fail half of one. Crew Bonus: +1 to the check and +1 Speed Unit (+1/2 on a fail) per point."],
+    ["Helm", "Needed for a Helmsman Required ship to turn. Independent Propulsion gives its base speed with someone at the helm."],
+    ["Operate", "Adds one attack with a loaded ship weapon to the Ship Phase pool. Crew Bonus fires that many identical weapons, half their dice added on a hit."],
+    ["Command", "DC 10 Cha: +2 to the ship's initiative this round (+1 per Crew Bonus point). Successes stack; resets each round."],
+    ["Repair", "Not a Crew Action. DC 10 Str or Int: spend a Hull Die and 1 repair stores, roll it, add to Hull Points."],
+    ["Hull Points", "Below half: max speed halved. At 0 the ship is sinking: Speed Unit 0, Crew Actions at disadvantage, attacks against it at advantage, 1/10 of max HP each turn. At negative half it goes under."],
+    ["Crew Bonus", "NPC crew folded in, divided by the PCs; leftovers act on their own. Only PCs gain it; crew over the ship's maximum and incapacitated crew don't count."]]],
+];
+function refHtml() {
+  const open = openSet();
+  return REF.map(([h, rows], i) => `<details class="ref" ${open.has("ref" + i) ? "open" : ""} data-ref="${i}"><summary><b>${esc(h)}</b></summary><table class="reftable">${rows.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</table></details>`).join("");
+}
+
+/* ---------------- Damage, healing, areas and saves ---------------- */
+const pickedSheets = el => [...el.querySelectorAll(".pick:checked")].map(c => c.value);
+const pickedCards = el => [...el.querySelectorAll(".cpick:checked")].map(c => c.value);
+function targetsHtml(ss, cards, sel) {
+  return `<div class="choices">${ss.map(s => `<label class="inline"><input type="checkbox" name="t" value="pc:${esc(s.id)}" ${sel.includes("pc:" + s.id) ? "checked" : ""}> ${esc(s.name)}</label>`).join("")}${cards.map(c => `<label class="inline"><input type="checkbox" name="t" value="card:${esc(c.id)}" ${sel.includes("card:" + c.id) ? "checked" : ""}> ${esc(c.name)}</label>`).join("")}</div>`;
+}
+const amountOf = v => { const t = String(v || "").trim(); if (/^\d+$/.test(t)) return +t; if (/^\d*d\d+([+-]\d+)?$/i.test(t)) return roll(t).total; return 0; };
+/* Damage (temp hit points first) to sheets and cards; a concentrating PC gets the alert. */
+async function applyHp(list, sign, why) {
+  const u = {}, lines = [];
+  for (const { key, n } of list) {
+    if (!n) continue;
+    const [t, id] = key.split(":");
+    if (t === "pc") {
+      const s = sheetOf(id); if (!s) continue;
+      if (sign > 0) { u["sheets/" + id + "/hp"] = Math.min(+s.hpMax || 0, (+s.hp || 0) + n); if ((+s.hp || 0) <= 0) u["sheets/" + id + "/death"] = null; lines.push(`${s.name} +${n}`); continue; }
+      let a = n, tmp = +s.temp || 0; const ft = Math.min(tmp, a); tmp -= ft; a -= ft;
+      const hp = Math.max(0, (+s.hp || 0) - a); u["sheets/" + id + "/temp"] = tmp; u["sheets/" + id + "/hp"] = hp;
+      if (s.conc) u["sheets/" + id + "/concAlert"] = { dc: Math.max(10, Math.floor(n / 2)), spell: s.conc, dmg: n, at: Date.now() };
+      lines.push(`${s.name} -${n}${hp === 0 && (+s.hp || 0) > 0 ? " (down)" : ""}${s.conc ? ` (concentration DC ${Math.max(10, Math.floor(n / 2))})` : ""}`);
+    } else {
+      const c = store.get("cards/" + id); if (!c) continue;
+      if (sign > 0) { u["cards/" + id + "/hp"] = Math.min(+c.hpMax || 0, (+c.hp || 0) + n); lines.push(`${c.name} +${n}`); continue; }
+      let a = n, tmp = +c.temp || 0; const ft = Math.min(tmp, a); tmp -= ft; a -= ft;
+      const hp = Math.max(0, (+c.hp || 0) - a); u["cards/" + id + "/temp"] = tmp; u["cards/" + id + "/hp"] = hp;
+      lines.push(`${c.name} -${n}${hp === 0 && (+c.hp || 0) > 0 ? " (down)" : ""}`);
+    }
+  }
+  if (!Object.keys(u).length) return;
+  await store.commit(u, { label: sign > 0 ? "healing" : "damage", log: { kind: "hp", text: `${why ? why + ": " : ""}${lines.join(", ")}.`, bad: sign < 0 || undefined } });
+  const conc = lines.filter(l => /concentration DC/.test(l));
+  if (conc.length) tell("Concentration", `<p>${conc.map(esc).join("<br>")}</p><p class="mini">The pop-up also shows on their sheets and on any device logging as them.</p>`, "Noted");
+}
+function hurtDialog(el, ss, cards) {
+  const sel = pickedSheets(el).map(i => "pc:" + i).concat(pickedCards(el).map(i => "card:" + i));
+  ask(`<h2>Damage or Heal</h2>${targetsHtml(ss, cards, sel)}<div class="grid"><label>Amount</label><input type="text" name="n" placeholder="12 or 3d6" required><label>Which</label><select name="w"><option value="-1">Damage</option><option value="1">Healing</option></select><label>What did it</label><input type="text" name="why" placeholder="optional"></div>`, fd => {
+    const ts = fd.getAll("t"); if (!ts.length) return toast("Tick who's hit.");
+    const n = amountOf(fd.get("n")); if (!n) return toast("An amount, like 12 or 3d6.");
+    applyHp(ts.map(key => ({ key, n })), +fd.get("w"), String(fd.get("why") || "").trim());
+  }, "Apply");
+}
+/* An area or a save: one amount, then pass, fail or roll for each. Half on a pass if it says so. */
+function cardSave(c, a) {
+  const m = String(c.saves || "").match(new RegExp("\\b" + a + "[a-z]*\\s*([+-]\\d+)", "i"));
+  return m ? +m[1] : Math.floor(((+(c.scores || {})[a] || 10) - 10) / 2);
+}
+function areaDialog(el, ss, cards) {
+  const sel = pickedSheets(el).map(i => "pc:" + i).concat(pickedCards(el).map(i => "card:" + i));
+  ask(`<h2>An Area or a Save</h2>${targetsHtml(ss, cards, sel)}<div class="grid">
+    <label>Damage</label><input type="text" name="n" placeholder="28 or 8d6 (empty: a save only)"><label>Type</label><input type="text" name="type" placeholder="fire">
+    <label>Needs a save</label><span class="row"><input type="checkbox" name="sv" checked><select name="ab">${ABIL.map(a => `<option value="${a}" ${a === "dex" ? "selected" : ""}>${ABIL_NAME[a]}</option>`).join("")}</select> DC <input type="number" name="dc" value="15" style="width:64px"></span>
+    <label>On a pass</label><select name="half"><option value="half">Half damage</option><option value="none">No damage</option><option value="full">Full damage (a rider only)</option></select>
+    <label>What did it</label><input type="text" name="why" placeholder="the fire bomb"></div>`, fd => {
+    const ts = fd.getAll("t"); if (!ts.length) return toast("Tick who's caught in it.");
+    const n = amountOf(fd.get("n")), why = String(fd.get("why") || "").trim() || "an area", type = String(fd.get("type") || "").trim();
+    if (!fd.get("sv")) return applyHp(ts.map(key => ({ key, n })), -1, why);
+    saveRound(ts, { n, ab: fd.get("ab"), dc: +fd.get("dc") || 10, half: fd.get("half"), why: why + (type ? ` (${type})` : "") });
+  }, "Next");
+}
+function saveRound(ts, o) {
+  const st = {}; // key -> "p" | "f" | roll
+  const nameOf = k => { const [t, id] = k.split(":"); return t === "pc" ? (sheetOf(id) || {}).name : (store.get("cards/" + id) || {}).name; };
+  const bonusOf = k => { const [t, id] = k.split(":"); return t === "pc" ? saveBonus(sheetOf(id), o.ab) : cardSave(store.get("cards/" + id) || {}, o.ab); };
+  const draw = () => `<h2>${esc(ABIL_NAME[o.ab])} Save, DC ${o.dc}</h2><p class="sub">${esc(o.why)}${o.n ? `: ${o.n} damage, ${o.half === "half" ? "half" : o.half === "none" ? "none" : "all of it"} on a pass` : ""}.</p>
+    <div class="dlist">${ts.map(k => { const x = st[k]; return `<div class="drow"><div class="row" style="justify-content:space-between"><span><b>${esc(nameOf(k))}</b> <span class="mini">${sgn(bonusOf(k))}</span> ${x ? `<span class="chip ${x.pass ? "good" : "bad"}">${x.pass ? "passed" : "failed"}${x.roll ? " " + x.roll : ""}</span>` : ""}</span><span class="row"><button type="submit" class="sm" value="x-p-${esc(k)}">Pass</button><button type="submit" class="sm" value="x-f-${esc(k)}">Fail</button><button type="submit" class="sm" value="x-r-${esc(k)}">Roll</button></span></div></div>`; }).join("")}</div>
+    <div class="row"><button type="submit" class="sm" value="x-rall">Roll for everyone not marked</button></div>`;
+  const open = () => {
+    const h = ask(draw(), () => {
+      const left = ts.filter(k => !st[k]); if (left.length) { toast(`${left.length} not marked yet.`); return setTimeout(open, 10); }
+      const list = ts.map(k => ({ key: k, n: st[k].pass ? (o.half === "half" ? Math.floor(o.n / 2) : o.half === "none" ? 0 : o.n) : o.n }));
+      const summary = ts.map(k => `${nameOf(k)} ${st[k].pass ? "passed" : "failed"}${st[k].roll ? " (" + st[k].roll + ")" : ""}`).join(", ");
+      if (o.n) applyHp(list, -1, `${o.why}, ${ABIL_NAME[o.ab]} DC ${o.dc}: ${summary}`);
+      else store.commit({}, { label: "a save", log: { kind: "save", text: `${o.why}, ${ABIL_NAME[o.ab]} save DC ${o.dc}: ${summary}.` } });
+    }, "Apply", { wide: true });
+    h.pop.addEventListener("click", ev => {
+      const b = ev.target.closest("button[value^='x-']"); if (!b) return; ev.preventDefault();
+      const v = b.value.slice(2);
+      const rollOne = k => { const r = rnd(20) + bonusOf(k); st[k] = { pass: r >= o.dc, roll: r }; };
+      if (v === "rall") ts.filter(k => !st[k]).forEach(rollOne);
+      else { const kind = v[0], k = v.slice(2); if (kind === "p") st[k] = { pass: true }; else if (kind === "f") st[k] = { pass: false }; else rollOne(k); }
+      h.close(); open();
+    });
+  };
+  open();
+}
+
+/* ---------------- Group checks, coin, rests ---------------- */
+function groupDialog(ss) {
+  ask(`<h2>Group Check</h2><div class="grid"><label>Check</label><select name="k"><optgroup label="Skills">${SKILLS.map(([k, , n]) => `<option value="sk:${k}">${esc(n)}</option>`).join("")}</optgroup><optgroup label="Saves">${ABIL.map(a => `<option value="sv:${a}">${ABIL_NAME[a]} save</option>`).join("")}</optgroup><optgroup label="Abilities">${ABIL.map(a => `<option value="ab:${a}">${ABIL_NAME[a]}</option>`).join("")}</optgroup><option value="init">Initiative</option></select></div>`, fd => {
+    const [t, k] = String(fd.get("k")).split(":");
+    const rows = ss.map(s => { const b = t === "sk" ? skillBonus(s, k) : t === "sv" ? saveBonus(s, k) : t === "ab" ? mod((s.scores || {})[k]) : initiative(s); return [s, b, t === "sk" && /perception|insight|investigation/.test(k) ? passive(s, k) : null]; }).sort((a, b) => b[1] - a[1]);
+    const nm = t === "sk" ? (SKILLS.find(x => x[0] === k) || [])[2] : t === "sv" ? ABIL_NAME[k] + " save" : t === "ab" ? ABIL_NAME[k] : "Initiative";
+    tell(nm, `<table class="reftable">${rows.map(([s, b, p]) => `<tr><td><b>${esc(s.name)}</b></td><td>${sgn(b)}</td><td class="mini">${p != null ? "passive " + p : ""}</td></tr>`).join("")}</table><p class="mini">Highest first. Half or more passing makes a group check pass.</p>`, "Done");
+  }, "Show");
+}
+function coinDialog(ss) {
+  ask(`<h2>Give Coin</h2><p class="sub">New coin into their purses (loot, pay, a reward).</p><div class="grid"><label>How</label><select name="how"><option value="even">Split a total evenly</option><option value="each">The same to each</option><option value="custom">Custom amounts</option></select><label>Amount (SH)</label><input type="number" name="a" min="0" value="0"><label>Why</label><input type="text" name="why" placeholder="the captain's strongbox"></div>
+    <div class="choices">${ss.map(s => `<label class="inline"><input type="checkbox" name="who" value="${esc(s.id)}" checked> ${esc(s.name)} <input type="number" name="c-${esc(s.id)}" placeholder="custom" style="width:90px"></label>`).join("")}</div><p class="note">Anything an even split can't divide goes to the Party Chest.</p>`, async fd => {
+    const who = fd.getAll("who"), how = fd.get("how"), a = Math.max(0, parseInt(fd.get("a")) || 0), why = String(fd.get("why") || "").trim() || "from the Keeper";
+    if (!who.length) return toast("Tick who gets it.");
+    let shares = {}, left = 0;
+    if (how === "custom") for (const id of who) shares[id] = Math.max(0, parseInt(fd.get("c-" + id)) || 0);
+    else if (how === "each") for (const id of who) shares[id] = a;
+    else { const s = C.splitEven(a, who.length); for (const id of who) shares[id] = s.each; left = s.left; }
+    for (const id of who) if (shares[id]) await addCoins("pc-" + id, C.standard(shares[id]), why);
+    if (left) await addCoins("party", C.standard(left), why + " (what didn't split)");
+  }, "Give");
+}
+function shortRestPick(ss) {
+  const pls = places().filter(p => peopleAt(p.id).some(x => x.link && x.link.type === "pc"));
+  if (!pls.length) return toast("No one is anywhere to rest.");
+  ask(`<h2>Short Rest</h2><div class="grid"><label>Where</label><select name="p">${pls.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></div><p class="note">Dawn already gives the night's short rest. This one is for a rest in the middle of the day.</p>`, fd => {
+    const pid = fd.get("p"), rows = peopleAt(pid).filter(p => p.link && p.link.type === "pc").map(p => ({ p, s: sheetOf(p.link.id) })).filter(x => x.s);
+    shortRestDialog(rows, (place(pid) || {}).name || "");
+  }, "Rest");
+}
+
+/* ---------------- Wiring ---------------- */
+function wire(el, ss, cards, ships) {
+  const R = k => $(k);
+  R("dawnAll").onclick = () => dawnDialog();
+  el.querySelectorAll("[data-dawn]").forEach(b => b.onclick = () => dawnDialog(b.dataset.dawn));
+  R("rdUp").onclick = () => store.commit({ "combat/round": (+store.get("combat/round") || 0) + 1 }, { undo: false, label: "the round" });
+  R("rdDown").onclick = () => store.commit({ "combat/round": Math.max(0, (+store.get("combat/round") || 0) - 1) }, { undo: false, label: "the round" });
+  R("rdEnd").onclick = () => confirmBox("End the Fight?", "The round count goes back to nothing.", "End it", () => store.commit({ "combat/round": null, "screen/envCount": null }, { label: "the fight ends", log: { kind: "fight", text: `The fight is over after ${+store.get("combat/round") || 0} round${(+store.get("combat/round") || 0) === 1 ? "" : "s"}.` } }));
+  R("hurt").onclick = () => hurtDialog(el, ss, cards);
+  R("area").onclick = () => areaDialog(el, ss, cards);
+  R("group").onclick = () => groupDialog(ss);
+  R("coin").onclick = () => coinDialog(ss);
+  R("shortRest").onclick = () => shortRestPick(ss);
+  R("refresh").onclick = () => { const ids = pickedSheets(el); if (!ids.length) return toast("Tick who's refreshed in the party table."); keeperRefresh(ids); };
+  if (R("pickAll")) R("pickAll").onchange = e => el.querySelectorAll(".pick").forEach(c => c.checked = e.target.checked);
+  if (R("cpickAll")) R("cpickAll").onchange = e => el.querySelectorAll(".cpick").forEach(c => c.checked = e.target.checked);
+  el.querySelectorAll("[data-insp]").forEach(b => b.onclick = () => {
+    const s = sheetOf(b.dataset.insp), n = +b.dataset.n, mx = ruleNum("inspiration", "max", 5), v = Math.max(0, Math.min(mx, (+s.insp || 0) + n));
+    if (v === (+s.insp || 0)) return toast(n > 0 ? `${s.name} holds the most already.` : "None to spend.");
+    store.commit({ ["sheets/" + s.id + "/insp"]: v }, { label: n > 0 ? "awarding Inspiration" : "spending Inspiration", log: n > 0 ? { kind: "insp", text: say("sheet.inspAward", { name: s.name }) } : null });
+  });
+  el.querySelectorAll("[data-knote]").forEach(t => t.onchange = () => store.commit({ ["sheets/" + t.dataset.knote + "/kNote"]: t.value.trim() || null }, { undo: false, label: "a Keeper's note" }));
+  // weather for every ship
+  if (R("wxWind")) R("wxWind").onchange = e => { const u = {}; for (const s of ships) u["rounds/" + s.id + "/wind"] = e.target.value; store.commit(u, { undo: false, label: "the wind" }); };
+  el.querySelectorAll("[data-wx]").forEach(c => c.onchange = () => { const u = {}, k = c.dataset.wx.replace(/[.#$\[\]/]/g, "_"); for (const s of ships) u["rounds/" + s.id + "/ticks/" + k] = c.checked; store.commit(u, { undo: false, label: "the weather" }); });
+  // environment notes
+  R("envAdd").onclick = () => { const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".md,text/markdown,text/plain"; inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const e = parseEnvNote(await f.text(), f.name); if (!e.rows.length && !e.always.length && !e.every.length) return toast("That note has no Active, Dynamic or Constant elements to read."); await store.commit({ ["screen/env/" + uid("w")]: e }, { label: "an environment note" }); toast(`${e.name}: ${e.rows.length} on the clock, ${e.every.length} now and then, ${e.always.length} always.`); }; inp.click(); };
+  el.querySelectorAll("[data-envon]").forEach(c => c.onchange = () => store.commit({ ["screen/env/" + c.dataset.envon + "/on"]: c.checked }, { undo: false, label: "weather in play" }));
+  el.querySelectorAll("[data-envopen]").forEach(b => b.onclick = () => { toggleOpen("env" + b.dataset.envopen); screenPage(el); });
+  el.querySelectorAll("[data-envdel]").forEach(b => b.onclick = () => confirmBox("Remove This Note?", "Its rundown leaves the screen. The note in your vault is untouched.", "Remove", () => store.commit({ ["screen/env/" + b.dataset.envdel]: null, ["screen/envCount/" + b.dataset.envdel]: null }, { label: "removing an environment note" })));
+  el.querySelectorAll("[data-ec]").forEach(b => b.onclick = () => { const P = "screen/envCount/" + b.dataset.ec + "/" + b.dataset.k; store.commit({ [P]: Math.max(0, (+store.get(P) || 0) + +b.dataset.n) }, { undo: false, label: "a count" }); });
+  R("ctAdd").onclick = () => ask(`<h2>A Counter</h2><div class="grid"><label>For</label><input type="text" name="n" placeholder="Kraken surfaces" required><label>Starts at</label><input type="number" name="v" value="0"></div>`, fd => store.commit({ ["screen/counters/" + uid("k")]: { name: String(fd.get("n")).trim(), n: parseInt(fd.get("v")) || 0 } }, { undo: false, label: "a counter" }), "Add");
+  el.querySelectorAll("[data-ct]").forEach(b => b.onclick = () => { const P = "screen/counters/" + b.dataset.ct + "/n"; store.commit({ [P]: (+store.get(P) || 0) + +b.dataset.n }, { undo: false, label: "a count" }); });
+  el.querySelectorAll("[data-ctdel]").forEach(b => b.onclick = () => store.commit({ ["screen/counters/" + b.dataset.ctdel]: null }, { undo: false, label: "removing a counter" }));
+  // loot piles
+  R("pileNew").onclick = () => ask(`<h2>A Loot Pile</h2><p class="sub">Hidden from the players until you tick Revealed.</p><div class="grid"><label>Name</label><input type="text" name="n" placeholder="Captain's cabin" required><label>At</label><select name="p">${places().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}<option value="">Somewhere else</option></select></div>`, async fd => {
+    const id = uid("l"); await store.commit({ ["piles/" + id]: { name: String(fd.get("n")).trim(), place: fd.get("p") || null, revealed: false } }, { label: "making a loot pile", log: { kind: "pile", keeperOnly: true, text: say("inv.pileMade", { pile: fd.get("n") }) } });
+  }, "Make it");
+  el.querySelectorAll("[data-reveal]").forEach(c => c.onchange = () => { const p = store.get("piles/" + c.dataset.reveal) || {}; store.commit({ ["piles/" + c.dataset.reveal + "/revealed"]: c.checked }, { label: "revealing loot", log: c.checked ? { kind: "pile", text: say("inv.pileOpen", { pile: p.name }), place: p.place } : null }); });
+  el.querySelectorAll("details[data-ref]").forEach(d => d.addEventListener("toggle", () => { const s = openSet(), k = "ref" + d.dataset.ref; if (d.open) s.add(k); else s.delete(k); try { localStorage.setItem(OPEN_KEY, JSON.stringify([...s])); } catch (e) { } }));
+  loadDays(ships, el);
+}

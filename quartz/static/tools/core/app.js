@@ -87,14 +87,23 @@ const CORE_ROUTES = {
   },
   keeper(arg, el) {
     if (!isKeeper()) { snark("chest", "Hands Off the Chest!"); return CORE_ROUTES.home(null, el); }
+    const tab = arg === "chest" ? "chest" : "screen";
+    const tabs = `<div class="row cabintabs"><button class="sm ${tab === "screen" ? "primary-sm" : ""}" data-cab="screen">The Screen</button><button class="sm ${tab === "chest" ? "primary-sm" : ""}" data-cab="chest">Date and Restore Points</button></div>`;
+    if (tab === "screen") {
+      if (!el.querySelector(".screen")) el.innerHTML = tabs + `<div id="screenHere"><div class="card"><p class="note">Setting up the screen...</p></div></div>`;
+      el.querySelectorAll("[data-cab]").forEach(b => b.onclick = () => go("keeper", b.dataset.cab));
+      import("../modules/screen.js").then(S => { const h = $("screenHere") || el; S.screenPage(h); fitFrame(); }).catch(e => { console.error(e); const h = $("screenHere"); if (h) h.innerHTML = `<div class="card"><p class="warn">The screen couldn't be set up: ${esc(e.message)}</p></div>`; });
+      return;
+    }
     const d = store.get("meta/date"), v = vaultDate();
-    el.innerHTML = `<div class="card"><h2>The Keeper's Cabin</h2>
+    el.innerHTML = tabs + `<div class="card"><h2>The Keeper's Cabin</h2>
       <h3 class="sub3">The Date</h3>
       <p>The live date is <b>${esc(d ? fmtDate(d) : "not set")}</b>. ${v ? `The vault's calendar says <b>${esc(fmtDate(v))}</b>.` : ""}</p>
       ${d && v && !same(d, v) ? `<p class="warn">The vault's calendar is ${Math.abs(diffDays(v, d))} day${Math.abs(diffDays(v, d)) === 1 ? "" : "s"} ${diffDays(v, d) > 0 ? "behind" : "ahead"}. Update Calendarium when it suits you.</p>` : ""}
       <div class="row"><button id="setDate">Set the date</button></div>
       <h3 class="sub3">Restore Points</h3><div class="row"><button id="layAway">Lay Away Now</button><button id="exportAll">Export everything</button><button id="restoreFile">Restore from a file</button></div>
       <div id="chest" class="dlist"><p class="note">Opening the chest...</p></div></div>`;
+    el.querySelectorAll("[data-cab]").forEach(b => b.onclick = () => go("keeper", b.dataset.cab));
     $("setDate").onclick = setDateDialog;
     $("layAway").onclick = async () => { await layAway("Laid away", { hand: true }); toast("Laid away safe in the Keeper's Chest."); render(); };
     $("exportAll").onclick = exportAll;
@@ -162,6 +171,7 @@ export async function boot(loadFeatures) {
   $("keeperLink").onclick = () => go("keeper");
   $("homeBtn").onclick = () => go("home");
   $("logBtn").onclick = () => go("log");
+  $("dawnTop").onclick = async () => { const D = await import("../modules/dawn.js"); D.dawnDialog(); };
   $("whoBtn").onclick = whoDialog;
   addEventListener("hashchange", render);
   let first = true, lastDate = null;

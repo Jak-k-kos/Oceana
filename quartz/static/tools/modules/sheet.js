@@ -25,7 +25,7 @@ import { isKeeper } from "../core/keeper.js";
 import { go, route, render } from "../core/app.js";
 import { readSite, col, price } from "../core/bazaar.js";
 import { fmtDate } from "../core/date.js";
-import { entries, renderLog } from "../core/log.js";
+import { entries, renderLog, who as whoName } from "../core/log.js";
 import { place, places, peopleAt, linkedTo, personName, removePeople, addRow, movePeople, PLACE_EXTRAS } from "./people.js";
 import { itemsAt, fireOne, payDialog, ammoState, takeSpare } from "./inventory.js";
 import { breakDawn, dawnDialog } from "./dawn.js";
@@ -88,7 +88,9 @@ export const spellAtk = (s, ab) => prof(s) + mod((s.scores || {})[ab]);
 
 /* ---------------- Attacks from what's carried ---------------- */
 let ARMS = null, ARMOR = null;
-const armorFor = name => { if (!ARMOR) return null; const n = lc(name).replace(/\s*\+\d+$/, "").replace(/,?\s*\+\d+\s*$/, "").trim(); return ARMOR[n] || null; };
+/* An item's own AC (custom armor made by hand) wins over the Arms page. */
+export const armorOf = i => i && i.ac && +i.ac.base ? { name: i.name, shield: !!i.ac.shield, base: +i.ac.base, dex: !!i.ac.dex, max: i.ac.max != null && i.ac.max !== "" ? +i.ac.max : null, swim: i.ac.swim || "" } : armorFor(i && i.name);
+export const armorFor = name => { if (!ARMOR) return null; const n = lc(name).replace(/\s*\+\d+$/, "").replace(/,?\s*\+\d+\s*$/, "").trim(); return ARMOR[n] || null; };
 /* Armor Class from what is worn: body armor, a shield, Unarmored Defense, and the sheet's own AC bonus.
    Worked out when the character owns armor or a shield, or has an unarmored defense; otherwise the AC
    as written stands. "Work out AC from worn armor" in Edit turns it off. */
@@ -98,11 +100,11 @@ export function armorClass(s) {
   const feats = toArr(s.features).map(f => lc(f.name)), cls = toArr(s.classes).map(c => lc(c.name));
   const unarmored = feats.some(n => /unarmored defense|draconic resilience/.test(n));
   // armor the Arms page doesn't know can't be counted, so the typed AC stands
-  if (all.some(i => !armorFor(i.name) && !i.holds && /\barmou?r\b|\bmail\b|\bplate\b|breastplate|\bshield\b/i.test(i.name))) return null;
+  if (all.some(i => !armorOf(i) && !i.holds && /\barmou?r\b|\bmail\b|\bplate\b|breastplate|\bshield\b/i.test(i.name))) return null;
   // a hide or shell of its own (Tortle, Lizardfolk, Warforged...) keeps the AC typed on the sheet
-  if (!unarmored && !all.some(i => i.worn && armorFor(i.name)) && feats.some(n => /natural armor|armored casing|integrated protection|tortle protection|shell defense/.test(n))) return null;
+  if (!unarmored && !all.some(i => i.worn && armorOf(i)) && feats.some(n => /natural armor|armored casing|integrated protection|tortle protection|shell defense/.test(n))) return null;
   const sc = s.scores || {}, dex = mod(sc.dex);
-  const body = worn.map(i => [i, armorFor(i.name)]).find(([, a]) => a && !a.shield), sh = worn.map(i => [i, armorFor(i.name)]).find(([, a]) => a && a.shield);
+  const body = worn.map(i => [i, armorOf(i)]).find(([, a]) => a && !a.shield), sh = worn.map(i => [i, armorOf(i)]).find(([, a]) => a && a.shield);
   let ac, note = [];
   if (body) { const [i, a] = body; ac = a.base + (a.dex ? (a.max != null ? Math.min(dex, a.max) : dex) : 0) + magicOf(i.name); note.push(i.name);
     if (feats.some(n => /^defense$|fighting style.*defense/.test(n))) { ac += 1; note.push("Defense"); } }
@@ -146,7 +148,7 @@ export function addIndexArms(items) {
     ARMS[k] = { name: r.n, dice: r.dmg.d, type: lc(r.dmg.t || ""), props, cat, fromIndex: true };
   }
 }
-const armsFor = name => { if (!ARMS) return null; const n = lc(name).replace(/\s*\+\d+$/, "").trim(); return ARMS[n] || Object.values(ARMS).find(w => n.startsWith(lc(w.name))) || null; };
+export const armsFor = name => { if (!ARMS) return null; const n = lc(name).replace(/\s*\+\d+$/, "").trim(); return ARMS[n] || Object.values(ARMS).find(w => n.startsWith(lc(w.name))) || null; };
 /* A gunsmith's mod changes the gun: its ranges, its die, its properties. A mod the tools don't know
    is shown with the gun so it isn't forgotten. */
 const DIE_UP = { d4: "d6", d6: "d8", d8: "d10", d10: "d12", d12: "d12" };
@@ -261,7 +263,7 @@ function sheetPage(id, el) {
   const tabs = [["main", "Sheet"], ["features", "Features"], ["spells", "Spells"], ["effects", "Effects"], ["training", "Training"], ["log", "Log"]];
   el.innerHTML = `<div class="card sheet">
     <div class="titlerow"><div><h2>${esc(s.name)}</h2><p class="sub">${[s.species, classLine(s), s.background].filter(Boolean).map(esc).join(" &middot; ")}${pl ? ` &middot; at <a href="#/place/${esc(pl.id)}">${esc(pl.name)}</a>` : ` &middot; <span class="warn">not anywhere yet, so no dawns pass for them</span>`} <button class="sm" id="moveMe">${pl ? "Move..." : "Put somewhere..."}</button>${pl ? ` <button class="sm" id="dawnHere">Dawn here...</button>` : ""}</p></div>
-      <div class="row"><a class="sm" href="#/inv/pc:${esc(id)}">Inventory</a><button class="sm" id="edit">Edit</button>${registry.routes["import"] ? `<a class="sm" href="#/import/${esc(id)}">Update from a PDF</a>` : ""}${registry.routes["levelup"] ? `<a class="sm" href="#/levelup/${esc(id)}">Level up</a>` : ""}${s.lrest ? `<button class="sm" id="breakRest">Break the long rest</button>` : `<button class="sm" id="longRest">Begin long rest</button>`}${docHere(p) ? `<button class="sm" id="doctor">See the doctor</button>` : ""}</div></div>
+      <div class="row"><a class="sm" href="#/sheets">&larr; All Sheets</a><a class="sm" href="#/inv/pc:${esc(id)}">Inventory</a><button class="sm" id="edit">Edit</button>${registry.routes["import"] ? `<a class="sm" href="#/import/${esc(id)}">Update from a PDF</a>` : ""}${registry.routes["levelup"] ? `<a class="sm" href="#/levelup/${esc(id)}">Level up</a>` : ""}${s.lrest ? `<button class="sm" id="breakRest">Break the long rest</button>` : `<button class="sm" id="longRest">Begin long rest</button>`}${docHere(p) ? `<button class="sm" id="doctor">See the doctor</button>` : ""}</div></div>
     <div class="row chips">${toArr(s.conditions).map(c => `<span class="chip bad">${esc(c)}</span>`).join("")}${s.conc ? `<span class="chip">Concentrating: ${esc(s.conc)}</span>` : ""}${ex ? `<span class="chip bad">Exhaustion ${ex}</span>` : ""}${s.lrest ? `<span class="chip good">Long rest: day ${+s.lrest.day || 0} of ${ruleNum("rest", "long_rest_days", 3)}${pl && pl.id !== s.lrest.place ? " (left the place: it breaks at the next dawn)" : ""}</span>` : ""}
       <span class="chip ${+s.insp ? "good" : ""}">Inspiration ${+s.insp || 0}</span>${isKeeper() ? `<button class="sm" id="giveInsp">Award</button>` : ""}${+s.insp ? `<button class="sm" id="useInsp">Use one</button>` : ""}</div>
     <div class="tabs">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -428,7 +430,7 @@ function mainTab(s, el, { p, ex, exp, lowHp }) {
   const n = () => Math.max(0, parseInt($("hpN").value) || 0);
   $("skillSort").onclick = () => { try { localStorage.setItem(SORT_KEY, bySkillAbility() ? "az" : "ability"); } catch (e) { } render(); };
   $("dmg").onclick = () => { let a = n(); if (!a) return;
-    if (s.shape) { const left = (+s.shape.hp || 0) - a; if (left > 0) return save(s.id, { "shape/hp": left }, "damage to the beast"); a = -left; save(s.id, { shape: null, ...endShapeFx(s) }, "the beast falls"); toast(`${s.shape.name} drops; ${a} damage carries over to ${s.name}.`); if (!a) return; } let t = +s.temp || 0; const fromT = Math.min(t, a); t -= fromT; a -= fromT; const hp = Math.max(0, (+s.hp || 0) - a); save(s.id, { hp, temp: t }, "damage", hp === 0 && (+s.hp || 0) > 0 ? { kind: "hp", text: say("sheet.down", { name: s.name }), bad: true, person: p && p.id } : null); if (s.conc) toast(`Concentration on ${s.conc}: Constitution save DC ${Math.max(10, Math.floor((fromT + a) / 2))}.`); };
+    if (s.shape) { const left = (+s.shape.hp || 0) - a; if (left > 0) return save(s.id, { "shape/hp": left }, "damage to the beast"); a = -left; save(s.id, { shape: null, ...endShapeFx(s) }, "the beast falls"); toast(`${s.shape.name} drops; ${a} damage carries over to ${s.name}.`); if (!a) return; } let t = +s.temp || 0; const fromT = Math.min(t, a); t -= fromT; a -= fromT; const hp = Math.max(0, (+s.hp || 0) - a); save(s.id, { hp, temp: t }, "damage", hp === 0 && (+s.hp || 0) > 0 ? { kind: "hp", text: say("sheet.down", { name: s.name }), bad: true, person: p && p.id } : null); if (s.conc) { const dc = Math.max(10, Math.floor((fromT + a) / 2)); toast(`Concentration on ${s.conc}: Constitution save DC ${dc}.`); try { const seen = JSON.parse(localStorage.getItem(CONC_SEEN) || "{}"), at = Date.now(); seen[s.id] = at; localStorage.setItem(CONC_SEEN, JSON.stringify(seen)); store.commit({ ["sheets/" + s.id + "/concAlert"]: { dc, spell: s.conc, dmg: fromT + a, at } }, { undo: false }); } catch (e) { } } };
   $("heal").onclick = () => { const a = n(); if (!a) return;
     if (s.shape) return save(s.id, { "shape/hp": Math.min(+s.shape.hpMax || 0, (+s.shape.hp || 0) + a) }, "healing the beast"); save(s.id, { hp: Math.min(+s.hpMax || 0, (+s.hp || 0) + a), death: null }, "healing"); };
   $("tmp").onclick = () => { const a = n(); save(s.id, { temp: Math.max(+s.temp || 0, a) }, "temporary hit points"); };
@@ -747,7 +749,7 @@ function dawnLongRest(ctx, p, pid) {
   ctx.line(say("sheet.restDone", { name: s.name, place: pl.name }), { place: pid, kind: "rest" });
 }
 /* The Keeper's refresh: the long rest's benefits for the ticked, with no days passing and no food eaten. */
-function keeperRefresh(ids) {
+export function keeperRefresh(ids) {
   if (!ids.length) return toast("Tick who's refreshed.");
   const names = ids.map(i => (sheetOf(i) || {}).name).filter(Boolean);
   confirmBox("Refresh Them", `${names.join(", ")} get everything a long rest gives back: hit points, every Hit Die, spell slots, uses, and all exhaustion. No days pass and nothing is eaten.`, "Refresh", () => {
@@ -885,6 +887,12 @@ function dawnAfterRest(ctx) {
 }
 
 /* ---------------- The party at a glance ---------------- */
+/* The save DC a sheet's first caster class uses, for the party view and the Keeper's Screen. */
+export function saveDCOf(s) {
+  const c = toArr(s.casting)[0] || (toArr(s.classes).filter(c => !THIRD[lc(c.name)] || THIRD[lc(c.name)].test(c.sub || "")).map(c => ({ ability: DEFAULT_ABIL[lc(c.name)] })).find(c => c.ability));
+  return c && c.ability ? spellDC(s, c.ability) : null;
+}
+export { personOf, exhaustionText };
 function partyPage(arg, el) {
   const ss = sheets().map(x => sheetOf(x.id));
   el.innerHTML = `<div class="card"><h2>The Party</h2><div class="tablewrap"><table class="party"><thead><tr><th></th><th>Character</th><th>HP</th><th>AC</th><th>Passive Perception</th><th>Save DC</th><th>Conditions</th><th>Inspiration</th></tr></thead><tbody>
@@ -900,11 +908,30 @@ function partyPage(arg, el) {
   el.querySelectorAll("[data-insp]").forEach(b => b.onclick = () => { const s = sheetOf(b.dataset.insp), mx = ruleNum("inspiration", "max", 5); if ((+s.insp || 0) >= mx) return toast("They hold the most already."); save(s.id, { insp: (+s.insp || 0) + 1 }, "awarding Inspiration", { kind: "insp", text: say("sheet.inspAward", { name: s.name }) }); });
 }
 
+/* Concentration alerts: damage to a concentrating PC (from the Keeper's Screen or anywhere that sets
+   sheets/<id>/concAlert) pops up on that character's sheet and on any device whose logging name is the
+   character's first, last or full name. Each alert shows once per device. */
+const CONC_SEEN = "oceana-tools-conc-seen";
+function concWatch(data) {
+  const sheetsD = (data && data.sheets) || {}; let seen = {};
+  try { seen = JSON.parse(localStorage.getItem(CONC_SEEN) || "{}"); } catch (e) { }
+  const me = lc(String(whoName() || "").trim()), here = (location.hash.match(/^#\/sheet\/([^/]+)/) || [])[1];
+  for (const [id, sh] of Object.entries(sheetsD)) {
+    const a = sh && sh.concAlert; if (!a || !a.at || seen[id] === a.at || Date.now() - a.at > 10 * 60 * 1000) continue;
+    const parts = lc(String(sh.name || "")).split(/\s+/).filter(Boolean);
+    const mine = me && (me === lc(sh.name || "") || parts.includes(me) || (me.split(/\s+/).length > 1 && me.split(/\s+/).every(w => parts.includes(w))));
+    if (here !== id && !mine) continue;
+    seen[id] = a.at; try { localStorage.setItem(CONC_SEEN, JSON.stringify(seen)); } catch (e) { }
+    tell("Hold Your Concentration!", `<p><b>${esc(sh.name)}</b> took ${esc(a.dmg || "")} damage while concentrating on <b>${esc(a.spell || "a spell")}</b>.</p><p>Constitution save, <b>DC ${esc(a.dc)}</b>. Fail it and the spell ends.</p>`, "Rolling it");
+  }
+}
+let concOn = false;
+function startConc() { if (concOn) return; concOn = true; store.subscribe(concWatch); addEventListener("hashchange", () => concWatch(store.get(""))); }
 register({
   id: "sheet",
   home: [{ label: "Characters", route: "sheets", note: "Sheets, rests, training and the party", order: 5 }],
   routes: { sheets: listPage, sheet: sheetPage, party: partyPage },
   dawnPerson: [dawnPerson],
   dawnAfter: [dawnAfterRest],
-  start: loadArms,
+  start: () => { loadArms(); startConc(); },
 });

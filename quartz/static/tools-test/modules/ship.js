@@ -9,13 +9,14 @@ import { register } from "../core/registry.js";
 import { store } from "../core/store.js";
 import { $, esc, uid, fmt, rnd, roll, toArr, sum, clean, lc } from "../core/util.js";
 import { rule, ruleNum, ruleSection, say, crewTemplates } from "../core/text.js";
-import { ask, toast, confirmBox, snark, fitFrame } from "../core/ui.js";
+import { ask, toast, confirmBox, snark, fitFrame, closeAll } from "../core/ui.js";
 import { isKeeper } from "../core/keeper.js";
 import { go } from "../core/app.js";
 import { fetchPage } from "../core/bazaar.js";
 import { SITE_BASE } from "../config.js";
-import { place, peopleAt, personName, crewAboard, berthWarn, PLACE_EXTRAS } from "./people.js";
-import { ammoItem, ammoAboard, fireFromHold } from "./larder.js";
+import { place, peopleAt, personName, crewAboard, berthWarn, PLACE_EXTRAS, roleOf, roleInFight, docked, dockToggle } from "./people.js";
+import { ammoItem, ammoAboard, fireFromHold, holdItem, useFromHold } from "./larder.js";
+import { sheetOf, mod, prof } from "./sheet.js";
 
 /* ---------------- Reading a ship's note and the Ship Weapons note ----------------
    Works on the note's markdown (pasted) or on the published page (turned back into the same shape). */
@@ -146,11 +147,11 @@ function actors(pid) {
   const ps = peopleAt(pid), out = [], cb = crewAboard(pid);
   for (const p of ps) {
     if (p.link && p.link.type === "pc") { const s = store.get("sheets/" + p.link.id) || {}; if (!s.archived) out.push({ key: "pc:" + p.link.id, name: s.name || personName(p), pc: true }); }
-    else if (p.link && p.link.type === "card") { const c = store.get("cards/" + p.link.id) || {}; if (!c.outOfAction && !c.archived) out.push({ key: "card:" + p.link.id, name: c.name || personName(p), pc: false, card: c, crowd: !c.companion && c.crew !== false }); }
+    else if (p.link && p.link.type === "card") { const c = store.get("cards/" + p.link.id) || {}; if (roleOf(p) === "own") out.push({ key: "card:" + p.link.id, name: c.name || personName(p), pc: false, card: c }); }
   }
-  // Hired hands the Keeper set to act on their own: each takes their own roll, by their stat block
+  // Hired hands set to act on their own: each takes their own roll, by their stat block
   const tpl = Object.fromEntries(crewTemplates().map(t => [lc(t.role), t]));
-  for (const p of ps) { if (p.link) continue; const row = store.get("rows/" + p.row) || {}; if (!row.solo || !row.template || p.out) continue; const t = tpl[lc(row.template)] || {}; out.push({ key: "hand:" + p.id, name: personName(p, row), pc: false, card: { sail: t.sail || 0, operate: t.operate || 0, command: t.command || 0 } }); }
+  for (const p of ps) { if (p.link || roleOf(p) !== "own") continue; const row = store.get("rows/" + p.row) || {}; const t = tpl[lc(row.template || "")] || {}; out.push({ key: "hand:" + p.id, name: personName(p, row), pc: false, card: { sail: t.sail || 0, operate: t.operate || 0, command: t.command || 0 } }); }
   // Hands left over after the Crew Bonus act on their own; the rest are folded into it.
   if (cb.leftover) out.push({ key: "hands", name: `Hired hands left over (${cb.leftover})`, pc: false, hands: cb.leftover });
   return out;
@@ -182,8 +183,8 @@ function sailResult(pid, r) {
     for (let i = 0; i < times; i++) {
       const ok = row.out === "p" || (row.outs && row.outs[i] === "p");
       if (k === "hands" && row.outs) { if (row.outs[i] === "p") { succ++; move += su; } else if (row.outs[i] === "f") { fail++; fails.push(k); move += su / 2; } continue; }
-      if (ok) { succ++; move += su * (1 + (pc ? cb.bonus : 0)); }
-      else { fail++; fails.push(k); move += su / 2 * (1 + (pc ? cb.bonus : 0)); }
+      if (ok) { succ++; move += su * (1 + (pc ? cb.of(k) : 0)); }
+      else { fail++; fails.push(k); move += su / 2 * (1 + (pc ? cb.of(k) : 0)); }
     }
   }
   if (r.figure) { succ++; fail--; move += su / 2; }
@@ -216,13 +217,13 @@ function shipPage(pid, el) {
   const { dc, parts } = sailDC(pid, r);
   const res = sailResult(pid, r);
   const cdc = ruleNum("command", "dc", 10), per = ruleNum("command", "per_success", 2);
-  const cmdBonus = sum(Object.entries(r.cmd || {}).filter(([, x]) => x.on && x.out === "p"), ([k]) => per + (k.startsWith("pc:") ? cb.bonus : 0));
+  const cmdBonus = sum(Object.entries(r.cmd || {}).filter(([, x]) => x.on && x.out === "p"), ([k]) => per + (k.startsWith("pc:") ? cb.of(k) : 0));
   const row = (kind, a) => {
     const x = (r[kind] || {})[a.key] || {}, b = x.bonus != null ? x.bonus : actorBonus(a, kind === "sail" ? "sail" : "command");
-    const plus = a.pc ? cb.bonus + (kind === "sail" ? (fx.sail || 0) : 0) : (kind === "sail" ? (fx.sail || 0) : 0);
+    const plus = a.pc ? cb.of(a.key) + (kind === "sail" ? (fx.sail || 0) : 0) : (kind === "sail" ? (fx.sail || 0) : 0);
     const out = x.out === "p" ? `<span class="chip good">passed${x.roll ? " " + x.roll : ""}</span>` : x.out === "f" ? `<span class="chip bad">failed${x.roll ? " " + x.roll : ""}</span>` : "";
     const hands = a.key === "hands" && kind === "sail" && x.outs ? `<span class="mini">${x.outs.filter(o => o === "p").length} passed, ${x.outs.filter(o => o === "f").length} failed</span>` : "";
-    return `<tr data-k="${esc(a.key)}" data-kind="${kind}"><td><label class="inline"><input type="checkbox" data-on ${x.on ? "checked" : ""}> ${esc(a.name)}</label>${a.pc && cb.bonus ? ` <span class="chip">Crew Bonus +${cb.bonus}</span>` : ""}</td>
+    return `<tr data-k="${esc(a.key)}" data-kind="${kind}"><td><label class="inline"><input type="checkbox" data-on ${x.on ? "checked" : ""}> ${esc(a.name)}</label>${a.pc && cb.of(a.key) ? ` <span class="chip">Crew Bonus +${cb.of(a.key)}</span>` : ""}</td>
       <td>${a.key === "hands" ? "" : `<input type="number" data-bonus value="${b}" style="width:58px" title="their own bonus">`}${plus ? ` <span class="mini">+${plus}</span>` : ""}</td>
       <td><select data-mode><option value="auto" ${x.mode !== "table" ? "selected" : ""}>The tools roll</option><option value="table" ${x.mode === "table" ? "selected" : ""}>Rolled at the table</option></select></td>
       <td>${x.mode === "table" && a.key !== "hands" ? `<button class="sm" data-out="p">Passed</button><button class="sm" data-out="f">Failed</button>` : ""} ${out}${hands}</td></tr>`;
@@ -230,16 +231,16 @@ function shipPage(pid, el) {
   const tickRows = Object.entries(ruleSection("sail_dc")).map(([n, v]) => `<label class="inline"><input type="checkbox" data-tick="${esc(n)}" ${(r.ticks || {})[n] ? "checked" : ""}> ${esc(n.replace(/\s*\((weather|environment)\)/i, ""))} +${esc(v)}</label>`).join("");
   const weapons = toArr(st.weapons);
   const fired = toArr(r.fired).slice().reverse();
-  el.innerHTML = `<div class="card"><div class="titlerow"><h2>${esc(pl.name)}: Ship Actions</h2><div class="row"><a class="sm" href="#/hold/${esc(pid)}">The hold</a><a class="sm" href="#/place/${esc(pid)}">The bunks</a></div></div>
+  el.innerHTML = `<div class="card"><div class="titlerow"><h2>${esc(pl.name)}: Ship Actions</h2><div class="row"><a class="sm" href="#/hold/${esc(pid)}">The hold</a><a class="sm" href="#/place/${esc(pid)}">The bunks</a>${peopleAt(pid).length ? `<button class="sm" id="dockBtn">${docked(pid) ? "Cast Off (all back aboard)" : "Dock (whole crew ashore)"}</button>` : ""}</div></div>
     ${st.speedUnit == null ? `<p class="warn">Her stat block isn't written down yet. ${isKeeper() ? "Use <b>Her stat block</b> below." : "The Keeper can read it in from her note."}</p>` : ""}
     <div class="stats">
       <div class="stat"><b>${st.ac != null ? (st.ac + (fx.ac || 0)) : "-"}</b><span>Armor Class</span></div>
       <div class="stat"><b>${hull != null ? fmt(hull) : "-"}${st.hullMax ? " / " + fmt(st.hullMax) : ""}</b><span>Hull Points${st.hullDice ? " (" + esc(st.hullDice) + ")" : ""}${st.threshold != null ? ", threshold " + (st.threshold + (fx.threshold || 0)) : ""}</span></div>
       <div class="stat"><b>${st.init != null ? (st.init + (fx.init || 0) >= 0 ? "+" : "") + (st.init + (fx.init || 0)) : "-"}</b><span>Initiative${cmdBonus ? `, <b>+${cmdBonus}</b> this round` : ""}</span></div>
       <div class="stat"><b>${st.speedUnit != null ? st.speedUnit + " ft" : "-"}</b><span>Speed Unit, max ${st.maxSpeed != null ? st.maxSpeed + " ft" : "-"}${st.maxSpeedNote ? " (" + esc(st.maxSpeedNote) + ")" : ""}</span></div>
-      <div class="stat"><b>+${cb.bonus}</b><span>Crew Bonus: ${cb.able} able crew${cb.max ? ` of ${cb.max} at most` : ""} for ${cb.pcs} PC${cb.pcs === 1 ? "" : "s"}${cb.leftover ? `, ${cb.leftover} on their own` : ""}</span></div>
+      <div class="stat"><b>${cb.uneven ? "split" : "+" + cb.bonus}</b><span>Crew Bonus: ${cb.able} able crew${cb.max ? ` of ${cb.max} at most` : ""} for ${cb.pcs} PC${cb.pcs === 1 ? "" : "s"}${cb.leftover ? `, ${cb.leftover} left over` : ""}${cb.own ? `, ${cb.own} on their own` : ""}${cb.pcs ? ` <button class="linkish" id="cbSplit">${cb.uneven ? "change the split" : "split it unevenly"}</button>` : ""}</span></div>
     </div>
-    <div class="row"><button class="sm" id="hullMinus">Damage</button><button class="sm" id="hullPlus">Repair</button>${isKeeper() ? `<button class="sm" id="statBtn">Her stat block</button><button class="sm" id="noteBtn" title="An embed for her own note in the vault, opening straight to this page">Link for her note</button>` : ""}<button class="sm danger" id="newRound">A new round</button></div>
+    <div class="row"><button class="sm" id="hullMinus">Damage</button><button class="sm" id="hullPlus">Mend by hand</button>${isKeeper() ? `<button class="sm" id="statBtn">Her stat block</button><button class="sm" id="noteBtn" title="An embed for her own note in the vault, opening straight to this page">Link for her note</button>` : ""}<button class="sm danger" id="newRound">A new round</button></div>
     <div class="row"><button class="sm" id="mountBtn">Mount a weapon...</button><button class="sm" id="refitBtn">Refit with an upgrade...</button><button class="sm" id="harvestBtn">Harvest a creature...</button></div>
     ${toArr(st.weapons).length ? `<p class="mini">Weapons: ${esc(toArr(st.weapons).map(w => w.name + (w.side ? " (" + w.side + ")" : "")).join(", "))}</p>` : ""}
     ${upgrades(pid).length ? `<p class="mini">Upgrades: ${esc(upgrades(pid).join(", "))}</p>` : ""}</div>
@@ -264,18 +265,67 @@ function shipPage(pid, el) {
     <div class="row"><button class="sm" data-tickall="cmd">Tick everyone</button><button id="rollCmd">Roll for the ticked</button><label class="inline">At the helm <select id="helm"><option value="">No one${st.props && st.props.helmsman ? " (she can only sail straight)" : ""}</option>${acts.filter(a => a.key !== "hands").map(a => `<option value="${esc(a.key)}" ${r.helm === a.key ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>
   </div>
 
+  <div class="card"><h3>Repair</h3>
+    ${repairCard(pid, st, r, acts, cb)}
+  </div>
+
   <div class="card"><h3>Fire</h3>
-    ${weapons.length ? `<div class="firegrid">
-      <label>Who fires</label><select id="shooter">${acts.filter(a => a.key !== "hands").map(a => `<option value="${esc(a.key)}">${esc(a.name)}</option>`).join("")}<option value="npc">A gunner not listed</option></select>
-      <label>Weapon</label><select id="weapon">${weapons.map((w, i) => `<option value="${i}">${esc(w.name)}${w.side ? " (" + esc(w.side) + ")" : ""}</option>`).join("")}</select>
-      <label>Ammunition</label><select id="ammo"></select>
-      <label>Attack bonus</label><input type="number" id="atk" value="0" style="width:70px">
-      <label>How</label><select id="fireMode"><option value="auto">The tools roll</option><option value="table">Rolled at the table (just take the shot from the hold)</option></select>
-      <label>Crew Bonus guns</label><span><input type="number" id="cbGuns" min="0" value="0" style="width:58px"> <span class="mini" id="cbNote"></span></span>
-    </div><div class="row"><button class="primary" id="fire">Fire</button></div>` : `<p class="note">No ship weapons are written in her stat block yet.</p>`}
+    ${weapons.length ? `<p class="mini">One card for each gun. Pick who's on it; the attack bonus is worked out for them and can be changed. A PC's Crew Bonus fires that many of the same gun with it.</p><div class="guncards">${weapons.map((w, i) => gunCard(pid, w, i, weapons, acts, cb, r)).join("")}</div>` : `<p class="note">No ship weapons are written in her stat block yet.</p>`}
     ${fired.length ? `<div class="dlist">${fired.map(f => `<div class="drow">${esc(f.text)}</div>`).join("")}</div>` : ""}
   </div>`;
   wire(pid, el, acts, st, r, fx, cb, weapons);
+}
+/* ---------------- Repair: DC 10 Strength or Intelligence, then a Hull Die and a unit of repair stores ---------------- */
+const hdTotal = st => +(String(st.hullDice || "").match(/^(\d+)d/) || [])[1] || 0;
+const hdLeft = pid => Math.max(0, hdTotal(stats(pid)) - (+(place(pid) || {}).hdSpent || 0));
+function repairCard(pid, st, r, acts, cb) {
+  const dc = ruleNum("repair", "dc", 10), rs = holdItem(pid, "Repair stores"), es = holdItem(pid, "Emergency stores");
+  const nRs = rs ? ammoAboard(pid, rs.id) : 0, nEs = es ? ammoAboard(pid, es.id) : 0;
+  const rows = acts.filter(a => a.key !== "hands").map(a => {
+    const x = (r.rep || {})[keyOf(a.key)] || {};
+    return `<tr data-rep="${esc(a.key)}"><td>${esc(a.name)}</td><td><select data-rab><option value="str" ${x.ab !== "int" ? "selected" : ""}>Strength</option><option value="int" ${x.ab === "int" ? "selected" : ""}>Intelligence</option></select></td>
+      <td><input type="number" data-rbonus value="${x.bonus != null ? x.bonus : repairBonus(a, x.ab || "str")}" style="width:58px"></td>
+      <td><button class="sm" data-rroll>Roll</button><button class="sm" data-rpass>Passed</button><button class="sm" data-rfail>Failed</button> ${x.out === "p" ? `<span class="chip good">passed${x.roll ? " " + x.roll : ""}</span>` : x.out === "f" ? `<span class="chip bad">failed${x.roll ? " " + x.roll : ""}</span>` : ""}</td></tr>`;
+  }).join("");
+  return `<p>DC ${dc} Strength or Intelligence (their choice). Not a Crew Action: it mends her at once. A pass spends one of her Hull Dice and 1 unit of repair stores; emergency stores can stand in for the die.</p>
+    <p class="mini">Hull Dice left: <b>${hdLeft(pid)}</b> of ${hdTotal(st) || "-"}${isKeeper() ? ` <button class="linkish" id="hdSet">set</button>` : ""} &middot; Repair stores aboard: <b>${fmt(nRs)}</b> &middot; Emergency stores: <b>${fmt(nEs)}</b></p>
+    <div class="tablewrap"><table class="actions"><thead><tr><th>Who mends</th><th>With</th><th>Bonus</th><th>Check</th></tr></thead><tbody>${rows || `<tr class="empty"><td colspan="4">No one aboard.</td></tr>`}</tbody></table></div>`;
+}
+function repairBonus(a, ab) {
+  if (a.pc) { const s = sheetOf(a.key.slice(3)); return s ? mod((s.scores || {})[ab]) : 0; }
+  if (a.card && a.card.scores) return mod(a.card.scores[ab]);
+  return 0;
+}
+const keyOf = k => String(k).replace(/[.#$\[\]/]/g, "_");
+
+/* ---------------- Fire: a card for each gun ---------------- */
+function gunBonus(pid, a, w) {
+  if (!a) return 0;
+  const atks = toArr(w.ammo).filter(x => x.attack), melee = atks.length > 0 && atks.every(x => x.range && !/\//.test(x.range));
+  if (a.pc) {
+    const s = sheetOf(a.key.slice(3)); if (!s) return 0;
+    const ws = lc(toArr((s.profs || {}).weapons).join(", ")), pr = /martial/.test(ws) || ws.includes(lc(w.name)) ? prof(s) : 0;
+    return mod((s.scores || {})[melee ? "str" : "dex"]) + pr;
+  }
+  if (a.card) return +a.card.operate || 0;
+  return 0;
+}
+function gunCard(pid, w, i, weapons, acts, cb, r) {
+  const g = (r.guns || {})[i] || {}, fired = (r.gunsFired || {})[i];
+  const who = acts.filter(a => a.key !== "hands"), a = who.find(x => x.key === g.who);
+  const auto = gunBonus(pid, a, w), atk = g.atk != null && g.atk !== "" ? +g.atk : auto;
+  const same = weapons.map((x, j) => j).filter(j => j !== i && weapons[j].name === w.name && !(r.gunsFired || {})[j]);
+  const cbMax = a && a.pc ? Math.min(cb.of(a.key), same.length) : 0;
+  const ammo = toArr(w.ammo).map((x, k) => { const id = ammoItem(pid, x.name), n = ammoAboard(pid, id); return `<option value="${k}" ${+(g.ammo || 0) === k ? "selected" : ""}>${esc(x.name)}${id ? ` (${fmt(n)} aboard)` : /weapon attack/i.test(x.name) ? "" : ""}</option>`; }).join("");
+  return `<div class="guncard${fired ? " fired" : ""}" data-gun="${i}"><div class="row" style="justify-content:space-between"><b>${esc(w.name)}${w.side ? ` <span class="mini">(${esc(w.side)})</span>` : ""}</b>${fired ? `<span class="chip">${esc(fired)}</span>` : ""}</div>
+    <div class="firegrid">
+      <label>On it</label><select data-g="who"><option value="">No one</option>${who.map(x => `<option value="${esc(x.key)}" ${g.who === x.key ? "selected" : ""}>${esc(x.name)}</option>`).join("")}<option value="npc" ${g.who === "npc" ? "selected" : ""}>A gunner not listed</option></select>
+      <label>Shot</label><select data-g="ammo">${ammo}</select>
+      <label>Attack bonus</label><span><input type="number" data-g="atk" value="${atk}" style="width:64px"> ${g.atk != null && g.atk !== "" ? `<button class="linkish" data-g-auto>back to ${auto >= 0 ? "+" : ""}${auto}</button>` : `<span class="mini">worked out</span>`}</span>
+      <label>Other +/-</label><input type="number" data-g="mod" value="${+g.mod || 0}" style="width:64px">
+      <label>Who rolls</label><select data-g="mode"><option value="auto" ${g.mode !== "table" ? "selected" : ""}>The tools roll</option><option value="table" ${g.mode === "table" ? "selected" : ""}>Rolled at the table</option></select>
+      ${a && a.pc ? `<label>Crew Bonus guns</label><span><input type="number" data-g="cb" min="0" max="${cbMax}" value="${Math.min(+g.cb || 0, cbMax)}" style="width:58px"> <span class="mini">up to ${cbMax}: other ${esc(w.name)}s fire with it, half their dice on a hit</span></span>` : ""}
+    </div><div class="row"><button class="sm primary-sm" data-fire ${fired ? "disabled" : ""}>Fire</button>${fired && isKeeper() ? `<button class="linkish" data-reload>ready it again</button>` : ""}</div></div>`;
 }
 function stationsWarn(pid, r) {
   const st = stats(pid); if (!st.stations) return "";
@@ -301,7 +351,7 @@ function wire(pid, el, acts, st, r, fx, cb, weapons) {
     for (const a of acts) {
       const x = (R()[kind] || {})[keyOf(a.key)] || (R()[kind] || {})[a.key] || {};
       if (!x.on || x.mode === "table") continue;
-      const own = x.bonus != null ? x.bonus : actorBonus(a, bonusKind), add = (a.pc ? cbn.bonus : 0) + (kind === "sail" ? (fx.sail || 0) : 0);
+      const own = x.bonus != null ? x.bonus : actorBonus(a, bonusKind), add = (a.pc ? cbn.of(a.key) : 0) + (kind === "sail" ? (fx.sail || 0) : 0);
       const P = kind + "/" + keyOf(a.key);
       if (a.key === "hands") { const outs = []; for (let i = 0; i < (x.n || a.hands || 0); i++) outs.push(rnd(20) + add >= dc ? "p" : "f"); u[P + "/outs"] = outs; u[P + "/out"] = "set"; continue; }
       const d = rnd(20), tot = d + own + add; u[P + "/roll"] = tot; u[P + "/out"] = tot >= dc ? "p" : "f";
@@ -334,57 +384,103 @@ function wire(pid, el, acts, st, r, fx, cb, weapons) {
   $("mountBtn").onclick = () => mountDialog(pid);
   $("refitBtn").onclick = () => refitDialog(pid);
   $("harvestBtn").onclick = async () => { const H = await import("./harvest.js"); H.harvestDialog({ place: pid }); };
-  // Fire
-  if (weapons.length) {
-    const fill = () => {
-      const w = weapons[+$("weapon").value] || {};
-      $("ammo").innerHTML = toArr(w.ammo).map((a, i) => { const id = ammoItem(pid, a.name), n = ammoAboard(pid, id); return `<option value="${i}">${esc(a.name)}${id ? ` (${fmt(n)} aboard)` : /weapon attack/i.test(a.name) ? "" : " (not a hold item)"}</option>`; }).join("");
-      const sh = $("shooter").value, a = acts.find(x => x.key === sh);
-      $("atk").value = a && a.card ? (+a.card.operate || 0) : (+$("atk").value || 0);
-      const same = weapons.filter(x => x.name === w.name).length - 1, isPc = sh.startsWith("pc:");
-      $("cbGuns").max = isPc ? Math.min(crewAboard(pid).bonus, same) : 0; if (!isPc) $("cbGuns").value = 0;
-      $("cbNote").textContent = isPc ? `Up to ${Math.min(crewAboard(pid).bonus, same)}: other ${w.name}s aboard fire with this one, half their dice added on a hit.` : "Only PCs get the Crew Bonus.";
+  // Splitting the Crew Bonus unevenly
+  if ($("cbSplit")) $("cbSplit").onclick = () => splitDialog(pid);
+  if ($("dockBtn")) $("dockBtn").onclick = () => dockToggle(pid);
+  if ($("hdSet")) $("hdSet").onclick = () => ask(`<h2>Hull Dice</h2><div class="grid"><label>Left</label><input type="number" name="n" min="0" max="${hdTotal(st)}" value="${hdLeft(pid)}"></div><p class="note">Long-term repairs at a dock give spent dice back.</p>`, fd => store.commit({ ["places/" + pid + "/hdSpent"]: Math.max(0, hdTotal(st) - Math.max(0, Math.min(hdTotal(st), parseInt(fd.get("n")) || 0))) }, { label: "Hull Dice" }), "Set");
+  // Repair
+  el.querySelectorAll("tr[data-rep]").forEach(tr => {
+    const k = tr.dataset.rep, P = "rep/" + keyOf(k), a = acts.find(x => x.key === k);
+    tr.querySelector("[data-rab]").onchange = e => setRound(pid, { [P + "/ab"]: e.target.value, [P + "/bonus"]: null });
+    tr.querySelector("[data-rbonus]").onchange = e => setRound(pid, { [P + "/bonus"]: parseInt(e.target.value) || 0 });
+    const done = async (pass, tot) => {
+      await setRound(pid, { [P + "/out"]: pass ? "p" : "f", [P + "/roll"]: tot || null });
+      if (pass) mendDialog(pid, a ? a.name : "Someone"); else logShip(pid, `${a ? a.name : "Someone"} tried to patch her up and couldn't.`);
     };
-    const F = FIRE[pid] = FIRE[pid] || {};
-    const keep = () => { for (const k of ["shooter", "weapon", "ammo", "atk", "fireMode", "cbGuns"]) F[k] = $(k).value; };
-    if (F.shooter && [...$("shooter").options].some(o => o.value === F.shooter)) $("shooter").value = F.shooter;
-    if (F.weapon && $("weapon").options[+F.weapon]) $("weapon").value = F.weapon;
-    $("weapon").onchange = () => { fill(); keep(); }; $("shooter").onchange = () => { F.atk = null; fill(); keep(); };
-    fill();
-    if (F.ammo && $("ammo").options[+F.ammo]) $("ammo").value = F.ammo;
-    if (F.atk != null && F.atk !== "") $("atk").value = F.atk;
-    if (F.fireMode) $("fireMode").value = F.fireMode;
-    if (F.cbGuns) $("cbGuns").value = Math.min(+F.cbGuns, +$("cbGuns").max || 0);
-    for (const k of ["ammo", "atk", "fireMode", "cbGuns"]) $(k).addEventListener("input", keep), $(k).addEventListener("change", keep);
-    $("fire").onclick = async () => {
-      const w = weapons[+$("weapon").value], a = w.ammo[+$("ammo").value], sh = $("shooter").value, who = (acts.find(x => x.key === sh) || { name: "A gunner" }).name;
-      const extra = sh.startsWith("pc:") ? Math.max(0, Math.min(+$("cbGuns").max || 0, parseInt($("cbGuns").value) || 0)) : 0;
-      const id = ammoItem(pid, a.name), want = 1 + extra;
-      if (id && ammoAboard(pid, id) < 1) return toast(`No ${a.name} aboard.`);
-      const got = id ? await fireFromHold(pid, id, want) : 0;
-      const shots = id ? got : want;
-      let text;
-      if ($("fireMode").value === "table") text = `${who} fires the ${w.name} (${a.name}${shots > 1 ? ", " + shots + " guns" : ""}); rolled at the table.`;
-      else {
-        const parts = [];
-        if (a.attack) {
-          const d = rnd(20), tot = d + (parseInt($("atk").value) || 0), crit = d === 20, miss = d === 1;
-          parts.push(`attack ${tot}${crit ? " (a natural 20)" : miss ? " (a natural 1)" : ""}`);
-          if (a.dice && !miss) {
-            let dmg = roll(a.dice).total + (crit ? roll(a.dice.replace(/[+-]\d+$/, "")).total : 0);
-            const m = a.dice.match(/^(\d+)d(\d+)/); let add = 0;
-            for (let i = 0; i < shots - 1 && m; i++) add += roll(Math.ceil(+m[1] / 2) + "d" + m[2]).total;
-            parts.push(`${dmg + add} ${a.type || ""} damage on a hit${add ? ` (${add} from ${shots - 1} more gun${shots > 2 ? "s" : ""})` : ""}`);
-          }
-        } else if (a.dice) parts.push(`${roll(a.dice).total} ${a.type || ""} damage, DC ${a.dc} ${a.ability} save for half`);
-        else parts.push(a.text);
-        text = `${who} fires the ${w.name} (${a.name}${shots > 1 ? ", " + shots + " guns" : ""}): ${parts.join("; ")}.`;
+    tr.querySelector("[data-rroll]").onclick = () => { const x = (R().rep || {})[keyOf(k)] || {}, b = x.bonus != null ? x.bonus : repairBonus(a, x.ab || "str"), t = rnd(20) + b; done(t >= ruleNum("repair", "dc", 10), t); };
+    tr.querySelector("[data-rpass]").onclick = () => done(true);
+    tr.querySelector("[data-rfail]").onclick = () => done(false);
+  });
+  // Fire: each gun's card
+  el.querySelectorAll(".guncard[data-gun]").forEach(card => {
+    const i = +card.dataset.gun, P = "guns/" + i, w = weapons[i];
+    card.querySelectorAll("[data-g]").forEach(inp => inp.onchange = () => {
+      const k = inp.dataset.g, v = inp.value, u = { [P + "/" + k]: k === "who" || k === "mode" ? (v || null) : (v === "" ? null : +v) };
+      if (k === "who") { u[P + "/atk"] = null; u[P + "/cb"] = 0; }
+      setRound(pid, u);
+    });
+    const back = card.querySelector("[data-g-auto]"); if (back) back.onclick = () => setRound(pid, { [P + "/atk"]: null });
+    const rl = card.querySelector("[data-reload]"); if (rl) rl.onclick = () => setRound(pid, { ["gunsFired/" + i]: null });
+    card.querySelector("[data-fire]").onclick = () => fireGun(pid, i, weapons, acts);
+  });
+}
+function logShip(pid, text, bad) {
+  const list = toArr(roundOf(pid).fired).concat([{ text, at: Date.now() }]).slice(-12);
+  return store.commit({ ["rounds/" + pid + "/fired"]: list }, { undo: false, label: "the ship's log", log: { kind: "ship", text, place: pid, bad: bad || undefined } });
+}
+/* A pass on Repair: spend a Hull Die and repair stores, or emergency stores in place of the die. */
+function mendDialog(pid, who) {
+  const st = stats(pid), rs = holdItem(pid, "Repair stores"), es = holdItem(pid, "Emergency stores");
+  const nRs = rs ? ammoAboard(pid, rs.id) : 0, nEs = es ? ammoAboard(pid, es.id) : 0, left = hdLeft(pid);
+  const die = (st.hullDice || "1d10").replace(/^\d+/, "1");
+  ask(`<h2>${esc(who)} Mends Her</h2><p class="sub">Roll one Hull Die (${esc(die)}) and add it to her Hull Points.</p><div class="choices">
+    <label class="inline"><input type="radio" name="how" value="die" ${nRs && left ? "checked" : ""} ${nRs && left ? "" : "disabled"}> Spend a Hull Die and 1 repair stores (${left} dice, ${fmt(nRs)} stores)</label>
+    <label class="inline"><input type="radio" name="how" value="em" ${!(nRs && left) && nEs ? "checked" : ""} ${nEs ? "" : "disabled"}> Use 1 emergency stores; the die isn't spent (${fmt(nEs)} aboard)</label>
+    <label class="inline"><input type="radio" name="how" value="free" ${!(nRs && left) && !nEs ? "checked" : ""}> Neither tracked here (the Keeper allows it)</label></div>
+    <div class="grid"><label>Rolled</label><input type="number" name="n" min="1" placeholder="empty: the tools roll"></div>${!nRs && !nEs ? `<p class="warn">No repair stores aboard: by the rules, no field repairs can be made.</p>` : ""}`, async fd => {
+    const how = fd.get("how") || "free", n = parseInt(fd.get("n")) || roll(die).total;
+    if (how === "die" && rs) await useFromHold(pid, rs.id, 1);
+    if (how === "em" && es) await useFromHold(pid, es.id, 1);
+    const pl = place(pid), cur = pl.hull != null ? pl.hull : (st.hullMax || 0), hull = Math.min(st.hullMax || Infinity, cur + n);
+    const u = { ["places/" + pid + "/hull"]: hull }; if (how === "die") u["places/" + pid + "/hdSpent"] = (+pl.hdSpent || 0) + 1;
+    await store.commit(u, { label: "a repair" });
+    logShip(pid, `${who} mends ${pl.name}: +${n} Hull Points (${fmt(hull)} now)${how === "die" ? ", a Hull Die and a unit of repair stores spent" : how === "em" ? ", a unit of emergency stores spent" : ""}.`);
+  }, "Mend her");
+}
+/* Fire one gun (and any Crew Bonus guns of the same kind with it). */
+async function fireGun(pid, i, weapons, acts) {
+  const r = roundOf(pid), g = (r.guns || {})[i] || {}, w = weapons[i], a = toArr(w.ammo)[+g.ammo || 0];
+  if (!g.who) return toast("Put someone on it first.");
+  if (!a) return toast("She has no shot written for that gun.");
+  const shooter = acts.find(x => x.key === g.who), who = shooter ? shooter.name : "A gunner";
+  const cb = crewAboard(pid), same = weapons.map((x, j) => j).filter(j => j !== i && weapons[j].name === w.name && !(r.gunsFired || {})[j]);
+  const extra = shooter && shooter.pc ? Math.max(0, Math.min(+g.cb || 0, cb.of(shooter.key), same.length)) : 0;
+  const id = ammoItem(pid, a.name), want = 1 + extra;
+  if (id && ammoAboard(pid, id) < 1) return toast(`No ${a.name} aboard.`);
+  const got = id ? await fireFromHold(pid, id, want) : want, shots = got;
+  const atk = (g.atk != null && g.atk !== "" ? +g.atk : gunBonus(pid, shooter, w)) + (+g.mod || 0);
+  let text;
+  if (g.mode === "table") text = `${who} fires the ${w.name} (${a.name}${shots > 1 ? ", " + shots + " guns" : ""}); rolled at the table${a.attack ? `, attack +${atk}` : ""}.`;
+  else {
+    const parts = [];
+    if (a.attack) {
+      const d = rnd(20), tot = d + atk, crit = d === 20, miss = d === 1;
+      parts.push(`attack ${tot}${crit ? " (a natural 20)" : miss ? " (a natural 1)" : ""}`);
+      if (a.dice && !miss) {
+        const dmg = roll(a.dice).total + (crit ? roll(a.dice.replace(/[+-]\d+$/, "")).total : 0);
+        const m = a.dice.match(/^(\d+)d(\d+)/); let add = 0;
+        for (let k = 0; k < shots - 1 && m; k++) add += roll(Math.ceil(+m[1] / 2) + "d" + m[2]).total;
+        parts.push(`${dmg + add} ${a.type || ""} damage on a hit${add ? ` (${add} from ${shots - 1} more gun${shots > 2 ? "s" : ""})` : ""}`);
       }
-      if (id && got < want) text += ` Only ${got} shot${got === 1 ? " was" : "s were"} aboard.`;
-      const list = toArr(R().fired).concat([{ text, at: Date.now() }]).slice(-12);
-      await store.commit({ ["rounds/" + pid + "/fired"]: list }, { undo: false, label: "firing" });
-    };
+    } else if (a.dice) parts.push(`${roll(a.dice).total} ${a.type || ""} damage, DC ${a.dc} ${a.ability} save for half`);
+    else parts.push(a.text);
+    text = `${who} fires the ${w.name} (${a.name}${shots > 1 ? ", " + shots + " guns" : ""}): ${parts.join("; ")}.`;
   }
+  if (id && got < want) text += ` Only ${got} shot${got === 1 ? " was" : "s were"} aboard.`;
+  const u = { ["rounds/" + pid + "/gunsFired/" + i]: "fired" };
+  same.slice(0, Math.max(0, shots - 1)).forEach(j => { u["rounds/" + pid + "/gunsFired/" + j] = "fired with " + (w.side ? w.name + " (" + w.side + ")" : w.name); });
+  await store.commit(u, { undo: false, label: "firing" });
+  await logShip(pid, text);
+}
+/* The players split the Crew Bonus as they like, so long as no more is handed out than there is. */
+function splitDialog(pid) {
+  const cb = crewAboard(pid), pcs = peopleAt(pid).filter(p => p.link && p.link.type === "pc");
+  ask(`<h2>Split the Crew Bonus</h2><p class="sub">${cb.usable} able crew to hand out among ${cb.pcs} PC${cb.pcs === 1 ? "" : "s"}. Whoever isn't given any gets none.</p><div class="grid">${pcs.map(p => `<label>${esc((sheetOf(p.link.id) || {}).name || personName(p))}</label><input type="number" name="pc:${esc(p.link.id)}" min="0" max="${cb.usable}" value="${cb.of("pc:" + p.link.id)}">`).join("")}</div><p class="note">Even split: +${cb.bonus} each.</p>`, fd => {
+    const m = {}; let tot = 0; for (const p of pcs) { const k = "pc:" + p.link.id, n = Math.max(0, parseInt(fd.get(k)) || 0); m[keyOf(k)] = n; tot += n; }
+    if (tot > cb.usable) { toast(`That hands out ${tot}, but only ${cb.usable} can be folded in.`); return false; }
+    return store.commit({ ["places/" + pid + "/cbSplit"]: m }, { label: "splitting the Crew Bonus" });
+  }, "Split it", { extraButtons: `<button type="button" class="sm" id="cbEven">Back to even</button>` });
+  const ev = $("cbEven"); if (ev) ev.onclick = () => { closeAll(); store.commit({ ["places/" + pid + "/cbSplit"]: null }, { label: "an even Crew Bonus" }); };
 }
 
 /* ---------------- The harbormaster: weapons mounted and upgrades fitted ---------------- */
