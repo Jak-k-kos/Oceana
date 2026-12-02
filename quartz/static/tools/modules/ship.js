@@ -273,6 +273,8 @@ function shipPage(pid, el) {
     ${weapons.length ? `<p class="mini">One card for each gun. Pick who's on it; the attack bonus is worked out for them and can be changed. A PC's Crew Bonus fires that many of the same gun with it.</p><div class="guncards">${weapons.map((w, i) => gunCard(pid, w, i, weapons, acts, cb, r)).join("")}</div>` : `<p class="note">No ship weapons are written in her stat block yet.</p>`}
     ${fired.length ? `<div class="dlist">${fired.map(f => `<div class="drow">${esc(f.text)}</div>`).join("")}</div>` : ""}
   </div>`;
+  // The Owlbear tracker reads the Command bonus from here
+  if ((+r.cmdTotal || 0) !== cmdBonus) setRound(pid, { cmdTotal: cmdBonus || null });
   wire(pid, el, acts, st, r, fx, cb, weapons);
 }
 /* ---------------- Repair: DC 10 Strength or Intelligence, then a Hull Die and a unit of repair stores ---------------- */

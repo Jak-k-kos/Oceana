@@ -34,6 +34,7 @@ export function screenPage(el) {
     <div class="row"><button class="primary" id="dawnAll">Dawn Breaks...</button>${peopled.map(p => `<button class="sm" data-dawn="${esc(p.id)}">Dawn at ${esc(p.name)}</button>`).join("")}</div>
     <div class="row"><button class="sm" id="hurt">Damage or heal...</button><button class="sm" id="area">An area or a save...</button><button class="sm" id="group">Group check...</button><button class="sm" id="coin">Give coin...</button><button class="sm" id="shortRest">Short rest...</button><button class="sm" id="refresh">Refresh (long rest)...</button></div></div>
 
+  ${initHtml()}
   <div class="card"><h3>The Party</h3>${partyTable(ss)}</div>
 
   <div class="card"><h3 class="sub3">Crew and Companions</h3>${crewTable(cards)}</div>
@@ -41,6 +42,8 @@ export function screenPage(el) {
   <div class="card"><h3 class="sub3">Ships</h3>${shipsTable(ships)}</div>
 
   <div class="card"><div class="titlerow"><h3 class="sub3">Weather and the Sea</h3><button class="sm" id="envAdd">Add from a note...</button></div>${weatherHtml(ships)}${envHtml(round)}${countersHtml()}</div>
+
+  <div class="card"><div class="titlerow"><h3 class="sub3">The Encounter</h3><div class="row"><button class="sm" id="foeAdd">Add from the deck...</button><a class="sm" href="#/foes">The Enemy Deck</a></div></div>${foesHtml()}</div>
 
   <div class="card"><div class="titlerow"><h3 class="sub3">Loot Piles</h3><button class="sm" id="pileNew">Make a loot pile</button></div>${pilesHtml()}</div>
 
@@ -170,6 +173,22 @@ function countersHtml() {
   return `<div class="row" style="margin-top:8px">${cs.map(([id, c]) => `<span class="tracker">${esc(c.name)} <button class="sm" data-ct="${esc(id)}" data-n="-1">-</button><b>${+c.n || 0}</b><button class="sm" data-ct="${esc(id)}" data-n="1">+</button><button class="linkish" data-ctdel="${esc(id)}" title="Remove">x</button></span>`).join("")}<button class="sm" id="ctAdd">A counter...</button></div>`;
 }
 
+/* ---------------- Initiative, as the Owlbear tracker keeps it ---------------- */
+function initHtml() {
+  const c = store.get("combat") || {}, order = toArr(c.order);
+  if (!c.on || !order.length) return "";
+  const row = o => `<li class="${o.cur ? "cur" : ""}${o.held ? " held" : ""}"><span class="chip">${o.i ?? "?"}</span> ${o.k === "wx" ? "&#9729; " : o.k === "ship" ? "&#9875; " : ""}${esc(o.n)}${o.held ? " <span class=\"mini\">(holding)</span>" : ""}${o.down ? " <span class=\"mini\">(down)</span>" : ""}</li>`;
+  return `<div class="card"><div class="titlerow"><h3 class="sub3">Initiative: round ${+c.round || 1}, ${c.phase === "s" ? "the Ship Phase" : "the Character Phase"}</h3><button class="sm primary-sm" id="initNext">Next</button></div>
+    <div class="initcols"><div><p class="mini">Characters</p><ol class="initlist">${order.filter(o => o.p !== "s").map(row).join("")}</ol></div><div><p class="mini">Ships</p><ol class="initlist">${order.filter(o => o.p === "s").map(row).join("") || `<li class="mini">No ships in the fight.</li>`}</ol></div></div>
+    <p class="mini">Kept by the tracker in Owlbear; Next here moves it there too (the Keeper's Owlbear window must be open).</p></div>`;
+}
+/* ---------------- The encounter: foes from the deck, for a fight without tokens ---------------- */
+function foesHtml() {
+  const fs = Object.entries(store.get("screen/foes") || {}).filter(([k, f]) => f && k[0] !== "_" && typeof f === "object");
+  if (!fs.length) return `<p class="note">No foes set out. Add some from the deck, or link tokens to the deck in Owlbear.</p>`;
+  return `<div class="tablewrap"><table><thead><tr><th>Foe</th><th>HP</th><th>AC</th><th>Init</th><th></th></tr></thead><tbody>${fs.map(([id, f]) => `<tr class="${(+f.hp || 0) <= 0 ? "down" : ""}"><td><a href="#/foes/${esc(f.card)}">${esc(f.name)}</a></td><td><span class="tracker"><input type="number" data-fhp="${esc(id)}" value="${+f.hp || 0}" style="width:64px"> / ${+f.max || 0}</span></td><td>${esc(f.ac ?? "-")}</td><td>${f.init != null ? f.init : "-"}</td><td><button class="sm danger" data-fdel="${esc(id)}">x</button></td></tr>`).join("")}</tbody></table></div>
+    <div class="row"><button class="sm" id="foeRoll">Roll their initiative</button><button class="sm danger" id="foeClear">Clear the encounter</button></div>`;
+}
 /* ---------------- Loot piles ---------------- */
 function pilesHtml() {
   const ps = Object.entries(store.get("piles") || {}).filter(([k, p]) => p && k[0] !== "_" && typeof p === "object" && !p.gone);
@@ -374,5 +393,19 @@ function wire(el, ss, cards, ships) {
   }, "Make it");
   el.querySelectorAll("[data-reveal]").forEach(c => c.onchange = () => { const p = store.get("piles/" + c.dataset.reveal) || {}; store.commit({ ["piles/" + c.dataset.reveal + "/revealed"]: c.checked }, { label: "revealing loot", log: c.checked ? { kind: "pile", text: say("inv.pileOpen", { pile: p.name }), place: p.place } : null }); });
   el.querySelectorAll("details[data-ref]").forEach(d => d.addEventListener("toggle", () => { const s = openSet(), k = "ref" + d.dataset.ref; if (d.open) s.add(k); else s.delete(k); try { localStorage.setItem(OPEN_KEY, JSON.stringify([...s])); } catch (e) { } }));
+  // initiative mirror and the encounter
+  if (R("initNext")) R("initNext").onclick = () => store.commit({ "combat/req": { next: Date.now() } }, { undo: false, label: "next in the order" });
+  R("foeAdd").onclick = async () => {
+    const E = await import("./enemies.js"), cs = E.enemies(); if (!cs.length) return toast("The deck is empty. Draw up a card first.");
+    ask(`<h2>Set Out Foes</h2><div class="grid"><label>Card</label><select name="c">${cs.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select><label>How many</label><input type="number" name="n" min="1" max="30" value="1"><label>Hit points</label><select name="hp"><option value="fixed">The card's</option><option value="roll">Rolled from its dice</option></select></div>`, fd => {
+      const c = cs.find(x => x.id === fd.get("c")), n = Math.max(1, Math.min(30, parseInt(fd.get("n")) || 1)), have = Object.values(store.get("screen/foes") || {}).filter(f => f && f.card === c.id).length, u = {};
+      for (let i = 0; i < n; i++) { const hp = fd.get("hp") === "roll" && c.hpDice ? roll(c.hpDice).total : (+c.hp || 1); u["screen/foes/" + uid("e")] = { card: c.id, name: `${c.name} ${have + i + 1}`, hp, max: hp, ac: c.ac ?? null, bonus: +c.init || 0 }; }
+      store.commit(u, { label: "setting out foes" });
+    }, "Set them out");
+  };
+  el.querySelectorAll("[data-fhp]").forEach(i => i.onchange = () => store.commit({ ["screen/foes/" + i.dataset.fhp + "/hp"]: parseInt(i.value) || 0 }, { undo: false, label: "a foe's hit points" }));
+  el.querySelectorAll("[data-fdel]").forEach(b => b.onclick = () => store.commit({ ["screen/foes/" + b.dataset.fdel]: null }, { label: "a foe gone" }));
+  if (R("foeRoll")) R("foeRoll").onclick = () => { const u = {}; for (const [id, f] of Object.entries(store.get("screen/foes") || {})) if (f && id[0] !== "_" && typeof f === "object") u["screen/foes/" + id + "/init"] = rnd(20) + (+f.bonus || 0); store.commit(u, { undo: false, label: "foes' initiative" }); };
+  if (R("foeClear")) R("foeClear").onclick = () => confirmBox("Clear the Encounter?", "Every foe set out here goes.", "Clear it", () => store.commit({ "screen/foes": null }, { label: "clearing the encounter" }));
   loadDays(ships, el);
 }

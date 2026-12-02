@@ -59,7 +59,7 @@ export function render() {
 }
 const CORE_ROUTES = {
   home(arg, el) {
-    el.innerHTML = `<div class="card"><h2>Welcome Aboard</h2><p class="sub">Choose where to go.</p><div class="homegrid">${registry.home.map(h => `<button class="homebtn" data-go="${esc(h.route)}">${esc(h.label)}${h.note ? `<span>${esc(h.note)}</span>` : ""}</button>`).join("")}
+    el.innerHTML = `<div class="card"><h2>Welcome Aboard</h2><p class="sub">Choose where to go.</p><div class="homegrid">${registry.home.filter(h => !h.keeper || isKeeper()).map(h => `<button class="homebtn" data-go="${esc(h.route)}">${esc(h.label)}${h.note ? `<span>${esc(h.note)}</span>` : ""}</button>`).join("")}
       <button class="homebtn" data-go="log">The Full Log<span>Everything, from every deck</span></button></div></div>`;
     el.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   },

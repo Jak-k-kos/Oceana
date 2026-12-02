@@ -305,3 +305,10 @@ table.reftable td:first-child{white-space:nowrap;font-weight:600}
 details.ref{margin:4px 0}
 details.ref summary{cursor:pointer}
 @media (max-width:600px){table.screen-party .knote{width:110px}}
+.initcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.initlist{margin:0;padding-left:1.4em}
+.initlist li{margin:2px 0}
+.initlist li.cur{font-weight:700}
+.initlist li.cur::marker{color:var(--accent)}
+.initlist li.held{opacity:.6}
+tr.down td{opacity:.55}
