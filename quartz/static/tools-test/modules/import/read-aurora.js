@@ -289,6 +289,82 @@ function itemCardPage(p, out) {
   }
 }
 
+/* ---------- Aurora's fillable export: the same pages, but the values sit in form fields ---------- */
+const isYes = v => v === true || /^\/?(yes|on|true)$/i.test(String(v || "").trim());
+function fromFields(F, out) {
+  const g = k => ascii(F[k] == null ? "" : F[k]).trim();
+  const set = (k, v) => { if (v != null && v !== "" && !(typeof v === "number" && isNaN(v))) out[k] = v; };
+  if (g("details_build")) {
+    out.classLine = g("details_build");
+    const cl = readClassLine(out.classLine); out.species = cl.species; out.classes = cl.classes; out.level = cl.level;
+  }
+  set("name", g("details_character_name") || g("background_character_name"));
+  set("background", g("details_background")); set("alignment", g("details_alignment")); set("deity", g("details_deity")); set("player", g("details_player"));
+  set("xp", num(g("details_xp"))); set("prof", num(g("details_proficiency_bonus")));
+  // the two boxes are swapped on some versions of the sheet: the score is whichever reads as one
+  out.scores = out.scores || {}; out.mods = out.mods || {};
+  for (const [, k] of ABILITIES) {
+    const a = g(`details_${k}_score`), b = g(`details_${k}_modifier`);
+    const na = num(a), nb = num(b); if (na == null && nb == null) continue;
+    const fits = (sc, md) => sc != null && md != null && Math.floor((sc - 10) / 2) === md;
+    let sc, md;
+    if (fits(nb, na)) { sc = nb; md = na; } else if (fits(na, nb)) { sc = na; md = nb; }
+    else if (/^[-+]/.test(a)) { sc = nb; md = na; } else { sc = na; md = nb; }
+    if (sc != null) out.scores[k] = sc;
+    out.mods[k] = md != null ? md : Math.floor((sc - 10) / 2);
+  }
+  out.saves = out.saves || {}; out.saveBonus = out.saveBonus || {};
+  for (const [, k] of ABILITIES) {
+    if (isYes(F[`details_${k}_save_proficiency`])) out.saves[k] = true;
+    if (num(g(`details_${k}_save_total`)) != null) out.saveBonus[k] = num(g(`details_${k}_save_total`));
+  }
+  out.skills = out.skills || {}; out.skillBonus = out.skillBonus || {};
+  for (const k of Object.values(SKILLS)) {
+    const f = "details_" + k.replace(/\s+/g, "");
+    if (!(f + "_total" in F)) continue;
+    out.skillBonus[k] = num(g(f + "_total"));
+    const lvl = isYes(F[f + "_expertise"]) ? 2 : isYes(F[f + "_proficiency"]) ? 1 : 0;
+    if (lvl) out.skills[k] = lvl; else delete out.skills[k];
+  }
+  set("ac", num(g("details_armor_class")));
+  const arm = [g("details_equipped_armor"), g("details_equipped_shield")].filter(Boolean).join(", ");
+  set("acNote", arm);
+  set("hpMax", num(g("details_hp_max"))); set("hp", num(g("details_hp_current"))); set("temp", num(g("details_hp_temp")));
+  set("hitDice", g("details_hd")); set("init", num(g("details_initiative"))); set("passive", num(g("details_passive_perception_total")));
+  set("insp", num(g("details_inspiration")));
+  if ("details_speed_walking" in F) out.speed = { walk: num(g("details_speed_walking")) || 30, fly: num(g("details_speed_fly")) || 0, climb: num(g("details_speed_climb")) || 0, swim: num(g("details_speed_swim")) || 0 };
+  set("senses", g("details_vision")); set("resist", g("details_resistances"));
+  // attacks: numbered rows
+  const atk = [];
+  for (let n = 1; n < 20; n++) {
+    const nm = g(`details_attack${n}_weapon`); if (!(`details_attack${n}_weapon` in F)) break; if (!nm) continue;
+    atk.push({ name: nm, range: g(`details_attack${n}_range`), hit: g(`details_attack${n}_attack`), damage: g(`details_attack${n}_damage`), note: g(`details_attack${n}_description`) });
+  }
+  if (atk.length) out.attacks = atk;
+  // gear, magic items, valuables: "name", "name.0", "name.1"...
+  const rows = (base, extra) => {
+    const keys = Object.keys(F).filter(k => k === base + "_name" || k.startsWith(base + "_name.")).sort((a, b) => (+(a.split(".")[1] ?? -1)) - (+(b.split(".")[1] ?? -1)));
+    for (const k of keys) {
+      const sfx = k.slice((base + "_name").length), name = g(k); if (!name) continue;
+      out.items.push(Object.assign({ name: name.replace(/^\[(.*)\]$/, "$1"), qty: num(g(base + "_count" + sfx)) || 1, wt: num(g(base + "_weight" + sfx)), equipped: /^\[.*\]$/.test(name) }, extra));
+    }
+  };
+  if (Object.keys(F).some(k => k.startsWith("equipment_page_"))) {
+    out.items = out.items.filter(i => i.stored);   // the page text has none of them; start clean
+    rows("equipment_page_gear", { magic: false }); rows("equipment_page_magic_gear", { magic: true }); rows("equipment_page_valuable", { magic: false });
+    for (const v of [1, 2]) rows(`equipment_page_vehicle_${v}_cargo`, { stored: v });
+    out.coins = {}; for (const k of ["cp", "sp", "ep", "gp", "pp"]) out.coins[k] = num(g("equipment_page_coins_" + k)) || 0;
+  }
+  out.personal = out.personal || {};
+  for (const k of ["gender", "age", "height", "weight", "eyes", "skin", "hair"]) if (g("background_" + k)) out.personal[k] = g("background_" + k);
+  // the background feature's title is a field; its text is printed beneath it
+  const bf = g("background_feature_name").replace(/^Feature:\s*/i, "");
+  if (bf) {
+    const f = out.features.find(x => x.group === "background");
+    if (f) { f.text = ascii(flow([f.name, f.text])); f.name = bf; } else out.features.push({ name: bf, text: "", group: "background" });
+  }
+}
+
 export function readAurora(pdf) {
   const out = { kind: "aurora", features: [], items: [], spells: [] };
   for (const p of pdf.pages) {
@@ -298,6 +374,9 @@ export function readAurora(pdf) {
     else if (has(p, "CASTING TIME")) spellPage(p, out);
     else if (p.items.some(i => /lb\.$/.test(i.s.trim())) && p.items.some(i => i.h >= 9)) itemCardPage(p, out);
   }
+  if (pdf.fields && "details_build" in pdf.fields) fromFields(pdf.fields, out);
+  // "Crossbow, Hand" is one weapon
+  if (out.profs) for (let i = out.profs.weapons.length - 1; i > 0; i--) if (/^(hand|light|heavy)$/i.test(out.profs.weapons[i])) out.profs.weapons.splice(i - 1, 2, out.profs.weapons[i] + " " + out.profs.weapons[i - 1]);
   // the same spell printed twice (two sources granting it) is one spell
   const seen = new Set();
   out.spells = out.spells.filter(s => { const k = s.name + "|" + s.cls; if (seen.has(k)) return false; seen.add(k); return true; });

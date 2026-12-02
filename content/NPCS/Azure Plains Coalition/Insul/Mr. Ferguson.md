@@ -20,7 +20,7 @@ Relationships:
 %%
 Gender: Male
 Appearance: tall, long grey haired elf with brown rough spun cloak, puffy purple shirt,  black pants with gold embroidery.
-Who: An old elven bard that has come to the island of Insul, has spent the last seven years staying at the village chief [[Emilio Faranz]]'s house. has taken a liking to [[Rouge Bellball|Rouge]], [[Scubby Wellfleet|Scubby]], [[Shady Bellball|Shady]] and [[Tryknin Goldenroar|Tryknin]].
+Who: An old elven bard that has come to the island of Insul, has spent the last seven years staying at the village chief [[Emilio Faranz]]'s house. has taken a liking to [[Rouge Bellball|Rouge]], [[Scuby Wellfleet|Scubby]], [[Shady Bellball|Shady]] and [[Tryknin Goldenroar|Tryknin]].
 known relationships:
 - [[Emilio Faranz]] - Old friend, staying in his house
-- [[Scubby Wellfleet]] - His student of the bardic arts
+- [[Scuby Wellfleet]] - His student of the bardic arts

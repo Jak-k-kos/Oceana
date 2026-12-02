@@ -15,16 +15,16 @@ Belief: believes people take life too seriously and don't enjoy enough of what l
 Accent: boston child
 Current Location: [[Locations/Azure Plains Coalition (APC)/Insul/index|Insul]]
 Relationships:
-- Younger sister to [[Scubby Wellfleet]] & [[Azria Wellfleet]]
-- Partner in crime to [[Scubby Wellfleet]]
+- Younger sister to [[Scuby Wellfleet]] & [[Azria Wellfleet]]
+- Partner in crime to [[Scuby Wellfleet]]
 - Twin fraternal sister to [[Tamra 'Tam' Wellfleet]]
 - Daughter of [[Drekta Wellfleet]] & [[Vhallen Wellfleet]]
 %%
 Gender: Female
 Appearance: A 10 year old dirty ginger tabaxi.
-Who: very much a tomboy, constantly shadowing her older brother [[Scubby Wellfleet]], constantly getting into trouble due to her and her brothers antics. often hangs out with the boys of the village getting into games and mischief at every turn. is very upset about being born 15 minutes later than her twin sister
+Who: very much a tomboy, constantly shadowing her older brother [[Scuby Wellfleet]], constantly getting into trouble due to her and her brothers antics. often hangs out with the boys of the village getting into games and mischief at every turn. is very upset about being born 15 minutes later than her twin sister
 known relationships:
-- Younger sister to [[Scubby Wellfleet]] & [[Azria Wellfleet]]
-- Partner in crime to [[Scubby Wellfleet]]
+- Younger sister to [[Scuby Wellfleet]] & [[Azria Wellfleet]]
+- Partner in crime to [[Scuby Wellfleet]]
 - Twin fraternal sister to [[Tamra 'Tam' Wellfleet]]
 - Daughter of [[Drekta Wellfleet]] & [[Vhallen Wellfleet]]

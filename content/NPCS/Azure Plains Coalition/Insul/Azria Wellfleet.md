@@ -16,7 +16,7 @@ Accent: Boston
 Current Location: [[Locations/Azure Plains Coalition (APC)/Insul/index|Insul]]
 Relationships:
 - Daughter of [[Vhallen Wellfleet]] & [[Drekta Wellfleet]]
-- Older sister of [[Scubby Wellfleet]], [[Tina 'ty' Wellfleet]] & [[Tamra 'Tam' Wellfleet]]
+- Older sister of [[Scuby Wellfleet]], [[Tina 'ty' Wellfleet]] & [[Tamra 'Tam' Wellfleet]]
 - Apprentice to [[Elisa Faranz]]
 %%
 Gender: Female
@@ -24,5 +24,5 @@ Appearance: A 17 year old,  reddish ginger haired tabaxi. usually wearing the ba
 Who: Daughter of the Wellfleet oyster farmers.  has dated most of the men her age on the island in search of her true love much to her family's chagrin. is good friends with most of the village's women, often doing their hair.
 known relationships:
 - Daughter of [[Vhallen Wellfleet]] & [[Drekta Wellfleet]]
-- Older sister of [[Scubby Wellfleet]], [[Tina 'ty' Wellfleet]] & [[Tamra 'Tam' Wellfleet]]
+- Older sister of [[Scuby Wellfleet]], [[Tina 'ty' Wellfleet]] & [[Tamra 'Tam' Wellfleet]]
 - Learning the seamstress craft from [[Elisa Faranz]]

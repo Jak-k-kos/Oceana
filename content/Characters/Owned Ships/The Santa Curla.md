@@ -2,8 +2,13 @@
 shipsize: "2"
 tags:
   - ship
-draft: true
+draft: false
 ---
+<iframe src="https://jak-k-kos.github.io/Oceana/static/tools/index.html#/ship/The%20Santa%20Curla" width="100%" height="1400" style="border:none;border-radius:10px;" title="The Santa Curla"></iframe>
+
+If her papers will not open here, they wait for you on <a href="https://jak-k-kos.github.io/Oceana/static/tools/index.html#/ship/The%20Santa%20Curla" data-router-ignore="true">their own page</a>.
+
+
 # Sloop
  Ship size: Medium (80' by 20')
  Desc: A fast two-masted ship with a respectable row of guns. Sloops run blockades, carry messages and chase pirates, and a clever captain can use one to beat ships twice its size.

@@ -6,7 +6,7 @@ They were five young souls of [[Locations/Azure Plains Coalition (APC)/Insul/ind
 
 - [[Silk Faranz|Silk (Austin)]]
 - [[Rouge Bellball|Rouge Bellball (Z)]]
-- [[Scubby Wellfleet|Scubby Wellfleet (Aster)]]
+- [[Scuby Wellfleet|Scubby Wellfleet (Aster)]]
 - [[Varek Herrera|Varek Herrera (Matti)]]
 - [[Tryknin Goldenroar|Tryknin Goldenroar (Torin)]]
 

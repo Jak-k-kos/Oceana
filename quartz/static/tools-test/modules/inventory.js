@@ -411,8 +411,11 @@ export async function fireOne(at, kind) {
   return true;
 }
 function addDialog(at) {
-  ask(`<h2>Add an Item</h2><div class="grid"><label>Name</label><input type="text" name="n" required list="bazaarList2" autocomplete="off"><datalist id="bazaarList2">${(CATALOG || []).map(c => `<option value="${esc(c.name)}">`).join("")}</datalist><label>How many</label><input type="number" name="q" min="1" value="1"><label>Notes</label><input type="text" name="notes"><label>Important</label><input type="checkbox" name="imp"><label>Magic</label><input type="checkbox" name="mag"><label>Charges</label><input type="number" name="ch" min="0" placeholder="none">
-    ${isKeeper() ? `<label>Shown to players as</label><input type="text" name="unid" placeholder="leave empty if identified"><label>Notes once identified</label><textarea name="idNotes" rows="2" placeholder="the Keeper's: these replace the notes when it's identified"></textarea>` : ""}</div><p class="note" id="addHint"></p>`, async fd => {
+  ask(`<h2>Add an Item</h2><div class="grid"><label>${isKeeper() ? "Real name" : "Name"}</label><input type="text" name="n" required list="bazaarList2" autocomplete="off"><datalist id="bazaarList2">${(CATALOG || []).map(c => `<option value="${esc(c.name)}">`).join("")}</datalist>
+    ${isKeeper() ? `<label>Shown to players as</label><input type="text" name="unid" placeholder="leave empty if identified">` : ""}
+    <label>${isKeeper() ? "Notes players see" : "Notes"}</label><input type="text" name="notes">
+    ${isKeeper() ? `<label>Notes once identified</label><textarea name="idNotes" rows="2" placeholder="these replace the notes above when it's identified"></textarea>` : ""}
+    <label>How many</label><input type="number" name="q" min="1" value="1"><label>Important</label><input type="checkbox" name="imp"><label>Magic</label><input type="checkbox" name="mag"><label>Charges</label><input type="number" name="ch" min="0" placeholder="none"></div><p class="note" id="addHint"></p>`, async fd => {
     const name = String(fd.get("n")).trim(), cont = CONTAINERS.find(x => x.re.test(name)), ch = parseInt(fd.get("ch")) || 0, q = Math.max(1, +fd.get("q") || 1);
     const kind = !fd.get("mag") ? ammoKind(name) : null;
     if (kind) return addAmmo(at, kind, q * packCount(name));   // ammunition is counted one by one, in quivers and spare
@@ -489,13 +492,13 @@ async function identify(items) {
 function editItemDialog(i) {
   const k = isKeeper(), hidden = i.unid && !k;
   const h0 = ask(`<h2>Edit ${esc(hidden ? i.unid : i.name)}</h2><div class="grid">
-    ${hidden ? "" : `<label>Name</label><input type="text" name="name" value="${esc(i.name)}" required>`}
+    ${hidden ? "" : `<label>${k ? "Real name" : "Name"}</label><input type="text" name="name" value="${esc(i.name)}" required>`}
+    ${k ? `<label>Shown to players as</label><input type="text" name="unid" value="${esc(i.unid || "")}" placeholder="empty = identified">` : ""}
+    <label>${k ? "Notes players see" : "Notes"}</label><textarea name="notes" rows="3">${esc(i.notes || "")}</textarea>
+    ${k ? `<label>Notes once identified</label><textarea name="idNotes" rows="3" placeholder="these replace the notes above when it's identified">${esc(i.idNotes || "")}</textarea>` : ""}
     <label>How many</label><input type="number" name="qty" min="0" step="any" value="${+i.qty || 1}">
-    <label>Notes</label><textarea name="notes" rows="3">${esc(i.notes || "")}</textarea>
     ${i.holds ? `<label>Holds</label><input type="number" name="cap" min="1" value="${+i.cap || 20}" title="how many rounds it holds">` : ""}
-    <label>Charges</label><span class="row"><input type="number" name="ch" min="0" value="${i.chargesMax ? (i.charges ?? i.chargesMax) : ""}" style="width:70px"> of <input type="number" name="chMax" min="0" value="${i.chargesMax || ""}" style="width:70px"> <span class="mini">empty = none</span></span>
-    ${k ? `<label>Shown to players as</label><input type="text" name="unid" value="${esc(i.unid || "")}" placeholder="empty = identified">
-    <label>Notes once identified</label><textarea name="idNotes" rows="3" placeholder="the Keeper's: these replace the notes above when it's identified">${esc(i.idNotes || "")}</textarea>` : ""}</div>`, async fd => {
+    <label>Charges</label><span class="row"><input type="number" name="ch" min="0" value="${i.chargesMax ? (i.charges ?? i.chargesMax) : ""}" style="width:70px"> of <input type="number" name="chMax" min="0" value="${i.chargesMax || ""}" style="width:70px"> <span class="mini">empty = none</span></span></div>`, async fd => {
     const P = "items/" + i.id + "/", u = {}, chMax = parseInt(fd.get("chMax")) || 0;
     if (!hidden) u[P + "name"] = String(fd.get("name") || i.name).trim() || i.name;
     const q = parseFloat(fd.get("qty")); u[P + "qty"] = isNaN(q) ? (i.qty || 1) : q;

@@ -2488,6 +2488,7 @@ function showHold(id) {
   SHIPID = id; S = loadHold(id, storeGet); lastCustomKeys = "~"; DRAWN.clear(); $("intoSel").value = "hold";
   $("harborView").hidden = true; $("holdView").hidden = false;
   const sa = $("shipActLink"); sa.hidden = isStore(SHIPS[id]); sa.href = "#/ship/" + encodeURIComponent(id);
+  $("bunksLink").href = "#/place/" + encodeURIComponent(id); $("bunksLink").textContent = isStore(SHIPS[id]) ? "Who's Kept Here" : "The Bunks";
   fillCats(); fillItems(false); render();
 }
 function refreshHold() { if (!SHIPID) return; S = loadHold(SHIPID, storeGet); render(); }

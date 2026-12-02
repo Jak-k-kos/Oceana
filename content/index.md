@@ -15,10 +15,10 @@ Welcome to the world of Oceana. The waters rose, the sea folk claimed the deep, 
 - [[The Ships Larder]]  (<a href="https://jak-k-kos.github.io/Oceana/static/larder.html" data-router-ignore="true">its own page</a>)
 - [[It Which Remembers]] ([Full Page](https://jak-k-kos.github.io/Oceana/static/oracle.html))
 
-# The Crew
+# [[Characters/index|The Crew]]
 - [[Silk Faranz|Silk (Austin)]]
 - [[Characters/Rouge Bellball|Rouge Bellball (Zadia)]]
-- [[Scubby Wellfleet|Scubby Wellfleet (Aster)]]
+- [[Scuby Wellfleet|Scubby Wellfleet (Aster)]]
 - [[Varek Herrera|Varek Herrera(Matti)]]
 - [[Characters/Tryknin Goldenroar|Tryknin Goldenroar (Torin)]]
 - [[Characters/Owned Ships/index|Our Ships]]

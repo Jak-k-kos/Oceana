@@ -21,7 +21,7 @@ title: Insul
 - [[Drekta Wellfleet]]
 - [[Vhallen Wellfleet]]
 - [[Azria Wellfleet]]
-- [[Scubby Wellfleet|Scubby Wellfleet(Aster)]]
+- [[Scuby Wellfleet|Scubby Wellfleet(Aster)]]
 - [[Tamra 'Tam' Wellfleet]]
 - [[Tina 'ty' Wellfleet]]
 

@@ -21,7 +21,7 @@ Relationships:
 - [[Charles Bellball]]: the father who walked out.
 - [[John Bellball]]: uncle.
 - [[Dahlia Fiore]]: she asked him to dance at [[Aquilla's Mercy]], the night of the raid.
-- [[Tryknin Goldenroar]], [[Scubby Wellfleet]], [[Silk Faranz]] and [[Varek Herrera]]: friends since boyhood.
+- [[Tryknin Goldenroar]], [[Scuby Wellfleet]], [[Silk Faranz]] and [[Varek Herrera]]: friends since boyhood.
 %%
 Gender: Male
 Appearance: A lanky tabaxi of about seventeen, with a smoky charcoal coat a shade lighter than his mother's black and her same sharp yellow eyes. He slouches when he walks and is forever half in someone's shadow, which is how he came by the name.

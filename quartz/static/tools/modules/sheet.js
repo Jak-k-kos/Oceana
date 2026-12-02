@@ -97,7 +97,10 @@ export function armorClass(s) {
   const all = itemsAt("pc:" + s.id), worn = all.filter(i => i.worn);
   const feats = toArr(s.features).map(f => lc(f.name)), cls = toArr(s.classes).map(c => lc(c.name));
   const unarmored = feats.some(n => /unarmored defense|draconic resilience/.test(n));
-  if (!unarmored && !all.some(i => armorFor(i.name))) return null;
+  // armor the Arms page doesn't know can't be counted, so the typed AC stands
+  if (all.some(i => !armorFor(i.name) && !i.holds && /\barmou?r\b|\bmail\b|\bplate\b|breastplate|\bshield\b/i.test(i.name))) return null;
+  // a hide or shell of its own (Tortle, Lizardfolk, Warforged...) keeps the AC typed on the sheet
+  if (!unarmored && !all.some(i => i.worn && armorFor(i.name)) && feats.some(n => /natural armor|armored casing|integrated protection|tortle protection|shell defense/.test(n))) return null;
   const sc = s.scores || {}, dex = mod(sc.dex);
   const body = worn.map(i => [i, armorFor(i.name)]).find(([, a]) => a && !a.shield), sh = worn.map(i => [i, armorFor(i.name)]).find(([, a]) => a && a.shield);
   let ac, note = [];

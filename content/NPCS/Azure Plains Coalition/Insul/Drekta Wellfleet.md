@@ -16,11 +16,11 @@ Accent: Boston
 Current Location: [[Locations/Azure Plains Coalition (APC)/Insul/index|Insul]]
 Relationships:
 - Husband of [[Vhallen Wellfleet]]
-- Father of [[Azria Wellfleet]], [[Scubby Wellfleet]], [[Tamra 'Tam' Wellfleet]] & [[Tina 'ty' Wellfleet]]
+- Father of [[Azria Wellfleet]], [[Scuby Wellfleet]], [[Tamra 'Tam' Wellfleet]] & [[Tina 'ty' Wellfleet]]
 %%
 Gender: Male
 Appearance: Middle-aged, a lean grey tabaxi with water-slicked fur, a broad grin and a diver's net bag always on his shoulder.
 Who: Vhallen's husband and the head diver of the Wellfleet oyster farm, a quiet man who leaves the shouting to his wife.
 known relationships:
 - Husband of [[Vhallen Wellfleet]]
-- Father of [[Azria Wellfleet]], [[Scubby Wellfleet]], [[Tamra 'Tam' Wellfleet]] & [[Tina 'ty' Wellfleet]]
+- Father of [[Azria Wellfleet]], [[Scuby Wellfleet]], [[Tamra 'Tam' Wellfleet]] & [[Tina 'ty' Wellfleet]]
