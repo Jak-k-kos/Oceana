@@ -4,15 +4,17 @@
 import { DB, AUTH } from "./db.js";
 import { ask, toast } from "./ui.js";
 
-let KEEPER = false, signedIn = false;
+let KEEPER = false, signedIn = false, KNOWN = false;
 const hooks = new Set();
 export const isKeeper = () => KEEPER;
+/* Whether the ledger has said yet who's signed in (a page shouldn't turn the Keeper away before it knows). */
+export const keeperKnown = () => KNOWN;
 export const onKeeper = f => { hooks.add(f); f(KEEPER); return () => hooks.delete(f); };
-const tell = () => { for (const f of hooks) try { f(KEEPER); } catch (e) { console.error(e); } };
+const tell = () => { KNOWN = true; for (const f of hooks) try { f(KEEPER); } catch (e) { console.error(e); } };
 
 export function startKeeper() {
   if (DB.local) { KEEPER = true; tell(); return; }
-  if (!AUTH) return;
+  if (!AUTH) { KNOWN = true; return; }
   AUTH.onChange(async user => {
     signedIn = !!user;
     if (!user) { KEEPER = false; tell(); return; }

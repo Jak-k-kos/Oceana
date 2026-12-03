@@ -107,7 +107,7 @@ export function readShipNote(text) {
   return st;
 }
 let WEAPON_BOOK = null;
-async function weaponBook() {
+export async function weaponBook() {
   if (WEAPON_BOOK) return WEAPON_BOOK;
   try {
     const ci = await (await fetch(SITE_BASE + "static/contentIndex.json", { cache: "no-cache" })).json();

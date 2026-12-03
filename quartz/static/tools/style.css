@@ -312,3 +312,6 @@ details.ref summary{cursor:pointer}
 .initlist li.cur::marker{color:var(--accent)}
 .initlist li.held{opacity:.6}
 tr.down td{opacity:.55}
+details.foeblock{margin:6px 0;border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+details.foeblock summary{cursor:pointer}
+details.foeblock .block{margin:6px 0 2px}

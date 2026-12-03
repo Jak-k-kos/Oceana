@@ -43,7 +43,7 @@ export function screenPage(el) {
 
   <div class="card"><div class="titlerow"><h3 class="sub3">Weather and the Sea</h3><button class="sm" id="envAdd">Add from a note...</button></div>${weatherHtml(ships)}${envHtml(round)}${countersHtml()}</div>
 
-  <div class="card"><div class="titlerow"><h3 class="sub3">The Encounter</h3><div class="row"><button class="sm" id="foeAdd">Add from the deck...</button><a class="sm" href="#/foes">The Enemy Deck</a></div></div>${foesHtml()}</div>
+  <div class="card"><div class="titlerow"><h3 class="sub3">The Encounter</h3><div class="row"><button class="sm" id="foeAdd">Add from the deck...</button><a class="sm" href="#/foes">The Enemy Deck</a></div></div>${foesHtml()}<div id="foeBlocks">${FOE_BLOCKS}</div></div>
 
   <div class="card"><div class="titlerow"><h3 class="sub3">Loot Piles</h3><button class="sm" id="pileNew">Make a loot pile</button></div>${pilesHtml()}</div>
 
@@ -182,6 +182,22 @@ function initHtml() {
     <div class="initcols"><div><p class="mini">Characters</p><ol class="initlist">${order.filter(o => o.p !== "s").map(row).join("")}</ol></div><div><p class="mini">Ships</p><ol class="initlist">${order.filter(o => o.p === "s").map(row).join("") || `<li class="mini">No ships in the fight.</li>`}</ol></div></div>
     <p class="mini">Kept by the tracker in Owlbear; Next here moves it there too (the Keeper's Owlbear window must be open).</p></div>`;
 }
+/* Their stat blocks, right here: every card set out in the encounter or dealt to a token in the fight. */
+let FOE_BLOCKS = "";
+async function loadFoeBlocks(el) {
+  try {
+    const E = await import("./enemies.js"), deck = Object.fromEntries(E.enemies().map(c => [c.id, c]));
+    const foes = Object.entries(store.get("screen/foes") || {}).filter(([k, f]) => f && k[0] !== "_" && typeof f === "object").map(([, f]) => f);
+    const order = toArr((store.get("combat") || {}).on ? store.get("combat/order") : []).filter(o => o && o.card);
+    const ids = [...new Set(foes.map(f => f.card).concat(order.map(o => o.card)))].filter(id => deck[id]);
+    const open = openSet();
+    const html = ids.map(id => { const c = deck[id], mine = foes.filter(f => f.card === id).map(f => `${esc(f.name)} ${+f.hp || 0}/${+f.max || 0}`).concat(order.filter(o => o.card === id).map(o => `${esc(o.n)}${o.hp != null ? ` ${o.hp}/${o.max}` : ""} (on the map)`));
+      return `<details class="foeblock" data-fb="${esc(id)}" ${open.has("fb" + id) ? "" : "open"}><summary><b>${esc(c.name)}</b> <span class="mini">${mine.join(" &middot; ")}</span></summary>${E.blockHtml(c)}</details>`; }).join("");
+    const out = html ? `<p class="sub3" style="margin-top:10px">Their stat blocks</p>${html}` : "";
+    if (out !== FOE_BLOCKS) { FOE_BLOCKS = out; const box = el.querySelector("#foeBlocks"); if (box) { box.innerHTML = out; wireBlocks(box); } }
+  } catch (e) { console.error(e); }
+}
+function wireBlocks(box) { box.querySelectorAll("details[data-fb]").forEach(d => d.addEventListener("toggle", () => { const s = openSet(), k = "fb" + d.dataset.fb; if (d.open) s.delete(k); else s.add(k); try { localStorage.setItem(OPEN_KEY, JSON.stringify([...s])); } catch (e) { } })); }
 /* ---------------- The encounter: foes from the deck, for a fight without tokens ---------------- */
 function foesHtml() {
   const fs = Object.entries(store.get("screen/foes") || {}).filter(([k, f]) => f && k[0] !== "_" && typeof f === "object");
@@ -360,7 +376,7 @@ function wire(el, ss, cards, ships) {
   el.querySelectorAll("[data-dawn]").forEach(b => b.onclick = () => dawnDialog(b.dataset.dawn));
   R("rdUp").onclick = () => store.commit({ "combat/round": (+store.get("combat/round") || 0) + 1 }, { undo: false, label: "the round" });
   R("rdDown").onclick = () => store.commit({ "combat/round": Math.max(0, (+store.get("combat/round") || 0) - 1) }, { undo: false, label: "the round" });
-  R("rdEnd").onclick = () => confirmBox("End the Fight?", "The round count goes back to nothing.", "End it", () => store.commit({ "combat/round": null, "screen/envCount": null }, { label: "the fight ends", log: { kind: "fight", text: `The fight is over after ${+store.get("combat/round") || 0} round${(+store.get("combat/round") || 0) === 1 ? "" : "s"}.` } }));
+  R("rdEnd").onclick = () => confirmBox("End the Fight?", "The round count goes back to nothing.", "End it", () => store.commit({ "combat/round": null, "combat/on": null, "combat/order": null, "screen/envCount": null }, { label: "the fight ends", log: { kind: "fight", text: `The fight is over after ${+store.get("combat/round") || 0} round${(+store.get("combat/round") || 0) === 1 ? "" : "s"}.` } }));
   R("hurt").onclick = () => hurtDialog(el, ss, cards);
   R("area").onclick = () => areaDialog(el, ss, cards);
   R("group").onclick = () => groupDialog(ss);
@@ -408,4 +424,6 @@ function wire(el, ss, cards, ships) {
   if (R("foeRoll")) R("foeRoll").onclick = () => { const u = {}; for (const [id, f] of Object.entries(store.get("screen/foes") || {})) if (f && id[0] !== "_" && typeof f === "object") u["screen/foes/" + id + "/init"] = rnd(20) + (+f.bonus || 0); store.commit(u, { undo: false, label: "foes' initiative" }); };
   if (R("foeClear")) R("foeClear").onclick = () => confirmBox("Clear the Encounter?", "Every foe set out here goes.", "Clear it", () => store.commit({ "screen/foes": null }, { label: "clearing the encounter" }));
   loadDays(ships, el);
+  if ($("foeBlocks")) wireBlocks($("foeBlocks"));
+  loadFoeBlocks(el);
 }

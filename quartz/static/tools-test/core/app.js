@@ -4,7 +4,7 @@ import { loadWords, loadRules, loadCrew, say } from "./text.js";
 import { connect, DB } from "./db.js";
 import { store } from "./store.js";
 import { followTheme, startFrameFitting, fitFrame, ask, tell, toast, confirmBox, confirmTwice, resolveConflict, snark, EMBEDDED } from "./ui.js";
-import { startKeeper, isKeeper, onKeeper, keeperButton, keeperButtonText } from "./keeper.js";
+import { startKeeper, isKeeper, keeperKnown, onKeeper, keeperButton, keeperButtonText } from "./keeper.js";
 import { startLog, onLog, entries, renderLog, who, setWho } from "./log.js";
 import { loadCalendar, calendarLoaded, fmtDate, eventsOn, eveOf, vaultDate, same, diffDays, months, noteUrl, nightWord } from "./date.js";
 import { registry } from "./registry.js";
@@ -86,6 +86,7 @@ const CORE_ROUTES = {
     draw();
   },
   keeper(arg, el) {
+    if (!isKeeper() && !keeperKnown()) { el.innerHTML = `<div class="card"><p class="note">Checking who's at the helm...</p></div>`; return; }
     if (!isKeeper()) { snark("chest", "Hands Off the Chest!"); return CORE_ROUTES.home(null, el); }
     const tab = arg === "chest" ? "chest" : "screen";
     const tabs = `<div class="row cabintabs"><button class="sm ${tab === "screen" ? "primary-sm" : ""}" data-cab="screen">The Screen</button><button class="sm ${tab === "chest" ? "primary-sm" : ""}" data-cab="chest">Date and Restore Points</button></div>`;
