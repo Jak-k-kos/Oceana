@@ -22,9 +22,9 @@ function tableAt(lines, i) {
   const m = {}; head.forEach((h, k) => m[h.toLowerCase()] = row[k] ?? ""); return { m, end: j };
 }
 export function attackOf(text) {
-  const t = String(text || ""), b = t.match(/([+-]\d+)\s+to hit/i), h = t.match(/Hit:?\s*\d+\s*\(([^)]+)\)\s*([a-z]+)\s+damage/i);
+  const t = String(text || ""), b = t.match(/([+-]\d+)\s+to hit/i) || t.match(/Attack Roll:?\s*([+-]\d+)/i), h = t.match(/Hit:?\s*\d+\s*\(([^)]+)\)\s*([a-z]+)\s+damage/i);
   const reach = (t.match(/(reach [\d,]+\s*ft\.?|range [\d,/]+\s*ft\.?)/i) || [])[1] || "";
-  const dc = t.match(/DC (\d+) (\w+) saving throw/i);
+  const dc = t.match(/DC (\d+) (\w+) saving throw/i) || ((m => m && [m[0], m[2], m[1]])(t.match(/(\w+) Saving Throw:?\s*DC (\d+)/i)));
   return { bonus: b ? +b[1] : "", damage: h ? `${h[1].replace(/\s+/g, "")} ${h[2]}` : "", note: [reach, dc ? `DC ${dc[1]} ${dc[2]} save` : ""].filter(Boolean).join(", ") };
 }
 function readBlock(name, lines) {
@@ -82,9 +82,10 @@ export function readStatBlocks(text, fallbackName = "Creature") {
   lines.forEach((l, i) => { if (/^\|\s*AC\s*\|/i.test(l.trim()) || /^[-*\s]*Armor Class\b/i.test(l.trim())) starts.push(i); });
   const out = [];
   starts.forEach((s, k) => {
-    // the creature's name: the nearest heading above (not a section heading), else the first line of a paste
-    let name = "", from = 0;
-    for (let i = s - 1; i >= (k ? starts[k - 1] + 1 : 0); i--) { const h = lines[i].trim().match(/^#{1,6}\s*(.+)$/); if (h && !SECTIONS.test(h[1].replace(/[:.]$/, "").trim())) { name = h[1].trim(); from = i + 1; break; } }
+    // the creature's name: the nearest heading above at the highest level found there (so a lore
+    // subheading like "The Empty Ship" under "# Siren" isn't taken for the name), else the first line of a paste
+    let name = "", from = 0, best = 7;
+    for (let i = s - 1; i >= (k ? starts[k - 1] + 1 : 0); i--) { const h = lines[i].trim().match(/^(#{1,6})\s*(.+)$/); if (h && h[1].length < best && !SECTIONS.test(h[2].replace(/[:.]$/, "").trim())) { best = h[1].length; name = h[2].trim(); from = i + 1; } }
     if (!name) { const first = lines.slice(k ? starts[k - 1] + 1 : 0, s).map(x => x.trim()).filter(x => x && !x.startsWith("|") && !/^(Tiny|Small|Medium|Large|Huge|Gargantuan)\b/i.test(x)); name = first.length ? first[first.length - 1].replace(/^#+\s*/, "") : fallbackName; from = s; }
     // the block runs to the next creature's name heading (or its table), whichever comes first
     let to = lines.length;
