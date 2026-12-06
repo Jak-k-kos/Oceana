@@ -17,6 +17,8 @@ import { SITE_BASE } from "../config.js";
 import { place, peopleAt, personName, crewAboard, berthWarn, PLACE_EXTRAS, roleOf, roleInFight, docked, dockToggle } from "./people.js";
 import { ammoItem, ammoAboard, fireFromHold, holdItem, useFromHold } from "./larder.js";
 import { sheetOf, mod, prof } from "./sheet.js";
+import { pcWeather } from "./inventory.js";
+import { shipPenalty, wxOf } from "./weather.js";
 
 /* ---------------- Reading a ship's note and the Ship Weapons note ----------------
    Works on the note's markdown (pasted) or on the published page (turned back into the same shape). */
@@ -101,6 +103,7 @@ export function readShipNote(text) {
   // Oars: a Mixed Propulsion (Oars) ship, or one whose description rows her (the Rowboat)
   st.props.oars = /###\s*Mixed Propulsion\s*\(\s*Oars?\s*\)/i.test(props) || /^\s*Desc:.*\boars?\b/im.test(t);
   const ip = props.match(/###\s*Independent Propulsion\s*\((\d+)/i); st.props.independent = ip ? +ip[1] : 0;
+  st.props.fuel = /###\s*Fuel Powered/i.test(props);
   if (/Installed Weapons/i.test(t)) st.weapons = readWeapons(t);
   const up = (t.split(/#\s+Purchased Upgrades/i)[1] || "");
   if (up) { st.upgrades = []; for (const l of up.split(/\n/)) { const x = l.trim(); if (!x || /^#|^\*\*\*$/.test(x) || /^none$/i.test(x)) continue; st.upgrades.push(x.replace(/^[*\-]\s*/, "").replace(/\*\*/g, "").split(/[.(:]/)[0].trim()); } }
@@ -171,11 +174,27 @@ function sailDC(pid, r) {
     const lessened = +v > 0 && /\((weather|environment)\)/i.test(name) ? Math.max(0, +v - grip) : +v;
     dc += lessened; parts.push(`${name.replace(/\s*\((weather|environment)\)/i, "")} ${lessened < 0 ? "" : "+"}${lessened}${lessened !== +v ? " (Deck Grip)" : ""}`);
   }
+  // The weather (House Rules' Weather table): a penalty to every Sail check aboard, worked in as a rise in the DC
+  const wp = shipPenalty(pid, grip);
+  if (wp) { dc -= wp; parts.push(`${wxOf(pid).temp} weather ${wp} to every check (+${-wp})${grip ? ", eased by Deck Grip" : ""}`); }
   if (+r.custom) { dc += +r.custom; parts.push(`other ${+r.custom > 0 ? "+" : ""}${+r.custom}`); }
   return { dc: Math.max(1, dc), parts };
 }
+/* How many of her Sail Stations are sails the wind fills: all of a Sail Powered ship's, none of a galley's
+   oars, a steamer's engines or a Mixed Propulsion ship's (her oars keep her speed in a Dead Wind).
+   The Keeper may set it by hand in her stat block. */
+export function windStations(st) {
+  if (st.windStations != null && st.windStations !== "") return Math.max(0, Math.min(+st.stations || 0, +st.windStations));
+  return st.props && st.props.sailPowered && !st.props.mixed ? (+st.stations || 0) : 0;
+}
+/* Whether the wind's speed pushes her on or holds her back: sails of any kind, set. */
+export const windBorne = st => !!(st.props && (st.props.sailPowered || st.props.mixed)) || windStations(st) > 0;
+/* The wind's speed by the Environment note's table: 2d6, Medium 0 to 50 ft, Heavy 60 to 110 ft. */
+export function rollWindSpeed(wind) { const t = rnd(6) + rnd(6), d = Math.abs(7 - t) * 10; return wind === "heavy" ? 60 + d : wind === "medium" ? d : 0; }
 function sailResult(pid, r) {
-  const st = stats(pid), cb = crewAboard(pid), su = (r.wind === "dead" && st.props && st.props.sailPowered && !st.props.mixed) ? 0 : (+st.speedUnit || 0);
+  const st = stats(pid), cb = crewAboard(pid), ws = windStations(st), all = +st.stations || 0;
+  // In a Dead Wind the sails' share of her stations gives nothing; oars and engines still do
+  const su = (+st.speedUnit || 0) * (r.wind === "dead" && all ? (all - ws) / all : 1);
   let move = 0, succ = 0, fail = 0; const fails = [];
   for (const [k, row] of Object.entries(r.sail || {})) {
     if (!row.on || !row.out) continue;
@@ -190,7 +209,11 @@ function sailResult(pid, r) {
   if (r.figure) { succ++; fail--; move += su / 2; }
   const max = +st.maxSpeed || Infinity;
   const ind = st.props && st.props.independent && r.helm ? st.props.independent : 0;
-  return { su, move: Math.min(max, move + ind), raw: move + ind, capped: move + ind > max, succ, fail, fails, ind };
+  // The wind comes on top of what she makes herself (it's no part of her maximum): with it, its speed;
+  // against it, less by its speed; across it, nothing
+  const wf = windBorne(st) && (r.wind === "medium" || r.wind === "heavy") ? (+r.windFt || 0) * (r.facing === "with" ? 1 : r.facing === "against" ? -1 : 0) : 0;
+  const own = Math.min(max, move + ind);
+  return { su, move: Math.max(0, own + wf), own, wind: wf, raw: move + ind, capped: move + ind > max, succ, fail, fails, ind };
 }
 
 /* ---------------- The page ----------------
@@ -220,11 +243,12 @@ function shipPage(pid, el) {
   const cmdBonus = sum(Object.entries(r.cmd || {}).filter(([, x]) => x.on && x.out === "p"), ([k]) => per + (k.startsWith("pc:") ? cb.of(k) : 0));
   const row = (kind, a) => {
     const x = (r[kind] || {})[a.key] || {}, b = x.bonus != null ? x.bonus : actorBonus(a, kind === "sail" ? "sail" : "command");
-    const plus = a.pc ? cb.of(a.key) + (kind === "sail" ? (fx.sail || 0) : 0) : (kind === "sail" ? (fx.sail || 0) : 0);
+    const wx = a.pc && kind === "sail" ? (pcWeather(a.key.slice(3)).pen || 0) : 0;
+    const plus = (a.pc ? cb.of(a.key) + (kind === "sail" ? (fx.sail || 0) : 0) : (kind === "sail" ? (fx.sail || 0) : 0)) + wx;
     const out = x.out === "p" ? `<span class="chip good">passed${x.roll ? " " + x.roll : ""}</span>` : x.out === "f" ? `<span class="chip bad">failed${x.roll ? " " + x.roll : ""}</span>` : "";
     const hands = a.key === "hands" && kind === "sail" && x.outs ? `<span class="mini">${x.outs.filter(o => o === "p").length} passed, ${x.outs.filter(o => o === "f").length} failed</span>` : "";
     return `<tr data-k="${esc(a.key)}" data-kind="${kind}"><td><label class="inline"><input type="checkbox" data-on ${x.on ? "checked" : ""}> ${esc(a.name)}</label>${a.pc && cb.of(a.key) ? ` <span class="chip">Crew Bonus +${cb.of(a.key)}</span>` : ""}</td>
-      <td>${a.key === "hands" ? "" : `<input type="number" data-bonus value="${b}" style="width:58px" title="their own bonus">`}${plus ? ` <span class="mini">+${plus}</span>` : ""}</td>
+      <td>${a.key === "hands" ? "" : `<input type="number" data-bonus value="${b}" style="width:58px" title="their own bonus">`}${plus ? ` <span class="mini">${plus > 0 ? "+" : ""}${plus}${wx ? ` (dressed for the weather ${wx})` : ""}</span>` : ""}</td>
       <td><select data-mode><option value="auto" ${x.mode !== "table" ? "selected" : ""}>The tools roll</option><option value="table" ${x.mode === "table" ? "selected" : ""}>Rolled at the table</option></select></td>
       <td>${x.mode === "table" && a.key !== "hands" ? `<button class="sm" data-out="p">Passed</button><button class="sm" data-out="f">Failed</button>` : ""} ${out}${hands}</td></tr>`;
   };
@@ -248,13 +272,14 @@ function shipPage(pid, el) {
   <div class="card"><h3>Sail</h3>
     ${(() => { const c = crewAboard(pid), aboard = c.pcs + c.able; return (st.minCrew && aboard < st.minCrew ? `<p class="warn">She needs at least ${st.minCrew} hands to sail; ${aboard} ${aboard === 1 ? "is" : "are"} aboard and able.</p>` : "") + berthWarn(pid); })()}
     <div class="row"><label class="inline">Wind <select id="wind">${["dead", "light", "medium", "heavy"].map(w => `<option value="${w}" ${(r.wind || "light") === w ? "selected" : ""}>${w[0].toUpperCase() + w.slice(1)}</option>`).join("")}</select></label>
+      ${(r.wind === "medium" || r.wind === "heavy") && windBorne(st) ? `<label class="inline">Wind speed <input type="number" id="windFt" min="0" max="110" step="10" value="${+r.windFt || 0}" style="width:64px"> ft</label><button class="sm" id="windRoll" title="2d6 on the Environment table">Roll it</button><label class="inline">She sails <select id="facing"><option value="across" ${!r.facing || r.facing === "across" ? "selected" : ""}>across the wind</option><option value="with" ${r.facing === "with" ? "selected" : ""}>with the wind</option><option value="against" ${r.facing === "against" ? "selected" : ""}>against the wind</option></select></label>` : ""}
       <label class="inline" title="Raise or lower the DC for anything else at sea (use a minus to lower it)">Other +/- <input type="number" id="custom" min="-20" max="20" value="${+r.custom || 0}" style="width:58px"></label></div>
     <div class="choices">${tickRows}</div>
     <p><b>Sail DC ${dc}</b>${parts.length ? ` <span class="mini">(${esc(parts.join(", "))})</span>` : ""}. Strength (Water Vehicles). ${st.stations ? `${st.stations} Sail Stations.` : ""}${fx.sail ? ` Improved Sails: +${fx.sail} to every Sail check.` : ""}</p>
-    ${r.wind === "dead" && st.props && st.props.sailPowered && !st.props.mixed ? `<p class="warn">A Dead Wind: a Sail Powered ship has a Speed Unit of 0.</p>` : ""}
+    ${r.wind === "dead" && windStations(st) ? `<p class="warn">A Dead Wind: ${windStations(st) >= (+st.stations || 0) ? "her sails give her nothing (Speed Unit 0)" : `her ${windStations(st)} sail stations give nothing; the other ${(+st.stations || 0) - windStations(st)} still move her`}.</p>` : ""}
     <div class="tablewrap"><table class="actions"><thead><tr><th>Who sails</th><th>Bonus</th><th>How</th><th>Result</th></tr></thead><tbody>${acts.map(a => row("sail", a)).join("") || `<tr class="empty"><td colspan="4">No one aboard can sail her.</td></tr>`}</tbody></table></div>
-    <div class="row"><button class="sm" data-tickall="sail">Tick everyone</button><button id="rollSail">Roll for the ticked</button>${fx.figurehead && res.fail > 0 && !r.figure ? `<button id="figure">Inspiring Figurehead: one failure becomes a success</button>` : ""}</div>
-    <p class="${res.capped ? "warn" : ""}"><b>Movement this round: ${fmt(res.move)} ft</b> <span class="mini">(${res.succ} passed, ${res.fail} failed${res.ind ? `, ${res.ind} ft from the helm` : ""}${res.capped ? `, capped at her maximum of ${st.maxSpeed} ft` : ""})</span></p>
+    <div class="row"><button class="sm" data-tickall="sail">Tick everyone</button><button class="sm" data-untick="sail">Untick everyone</button><button class="sm" data-clear="sail">Clear the results</button><button id="rollSail">Roll for the ticked</button>${fx.figurehead && res.fail > 0 && !r.figure ? `<button id="figure">Inspiring Figurehead: one failure becomes a success</button>` : ""}</div>
+    <p class="${res.capped ? "warn" : ""}"><b>Movement this round: ${fmt(res.move)} ft</b> <span class="mini">(${res.succ} passed, ${res.fail} failed${res.ind ? `, ${res.ind} ft from the helm` : ""}${res.capped ? `, capped at her maximum of ${st.maxSpeed} ft` : ""}${res.wind ? `, ${res.wind > 0 ? "+" : ""}${res.wind} ft ${res.wind > 0 ? "with" : "against"} the wind` : ""})</span></p>
     ${stationsWarn(pid, r)}
     ${r.wind === "heavy" && st.props && st.props.sailPowered && res.fail > 0 ? `<p class="warn">Heavy Wind: each failed Sail check costs her one Hull Die of damage, ignoring her Damage Threshold.${(r.hullDieDone || 0) < res.fail ? ` <button class="sm danger" id="hullDie">Apply 1 Hull Die damage (${res.fail - (r.hullDieDone || 0)} owed)</button>` : " All applied."}</p>` : ""}
   </div>
@@ -262,7 +287,7 @@ function shipPage(pid, el) {
   <div class="card"><h3>Command and Helm</h3>
     <p>Command: DC ${cdc} Charisma. Each success adds +${per} to her initiative this round, and a PC's adds their Crew Bonus too.</p>
     <div class="tablewrap"><table class="actions"><thead><tr><th>Who commands</th><th>Bonus</th><th>How</th><th>Result</th></tr></thead><tbody>${acts.filter(a => a.key !== "hands").map(a => row("cmd", a)).join("")}</tbody></table></div>
-    <div class="row"><button class="sm" data-tickall="cmd">Tick everyone</button><button id="rollCmd">Roll for the ticked</button><label class="inline">At the helm <select id="helm"><option value="">No one${st.props && st.props.helmsman ? " (she can only sail straight)" : ""}</option>${acts.filter(a => a.key !== "hands").map(a => `<option value="${esc(a.key)}" ${r.helm === a.key ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>
+    <div class="row"><button class="sm" data-tickall="cmd">Tick everyone</button><button class="sm" data-untick="cmd">Untick everyone</button><button class="sm" data-clear="cmd">Clear the results</button><button id="rollCmd">Roll for the ticked</button><label class="inline">At the helm <select id="helm"><option value="">No one${st.props && st.props.helmsman ? " (she can only sail straight)" : ""}</option>${acts.filter(a => a.key !== "hands").map(a => `<option value="${esc(a.key)}" ${r.helm === a.key ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>
   </div>
 
   <div class="card"><h3>Repair</h3>
@@ -338,11 +363,25 @@ function stationsWarn(pid, r) {
 function wire(pid, el, acts, st, r, fx, cb, weapons) {
   const R = () => roundOf(pid);
   // One tap ticks everyone who can take that action this round
-  el.querySelectorAll("[data-tickall]").forEach(b => b.onclick = () => { const kind = b.dataset.tickall, u = {}; el.querySelectorAll(`tr[data-kind="${kind}"]`).forEach(tr => { const k = tr.dataset.k, P = kind + "/" + k.replace(/[.#$\[\]/]/g, "_"); u[P + "/on"] = true; if (k === "hands") u[P + "/n"] = crewAboard(pid).leftover; }); setRound(pid, u); });
+  // (Sail stops at her Sail Stations: the first in the list fill them, and the hands take what's left)
+  el.querySelectorAll("[data-tickall]").forEach(b => b.onclick = () => { const kind = b.dataset.tickall, u = {}; let room = kind === "sail" && st.stations ? +st.stations : Infinity, short = 0; el.querySelectorAll(`tr[data-kind="${kind}"]`).forEach(tr => { const k = tr.dataset.k, P = kind + "/" + k.replace(/[.#$\[\]/]/g, "_"); const want = k === "hands" ? crewAboard(pid).leftover : 1, take = Math.min(want, Math.max(0, room)); if (want > take) short += want - take; if (!take) { u[P + "/on"] = false; return; } u[P + "/on"] = true; if (k === "hands") u[P + "/n"] = take; room -= take; }); setRound(pid, u); if (short) toast(`She has only ${st.stations} Sail Stations: ${short} more can't sail.`); });
+  el.querySelectorAll("[data-untick]").forEach(b => b.onclick = () => { const kind = b.dataset.untick, u = {}; for (const k of Object.keys(R()[kind] || {})) u[kind + "/" + k + "/on"] = false; setRound(pid, u); });
+  el.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => { const kind = b.dataset.clear, u = {}; for (const k of Object.keys(R()[kind] || {})) { u[kind + "/" + k + "/out"] = null; u[kind + "/" + k + "/outs"] = null; u[kind + "/" + k + "/roll"] = null; } if (kind === "sail") { u.figure = null; u.hullDieDone = null; } setRound(pid, u); });
+  if ($("windFt")) $("windFt").onchange = e => setRound(pid, { windFt: Math.max(0, parseInt(e.target.value) || 0) });
+  if ($("windRoll")) $("windRoll").onclick = () => { const ft = rollWindSpeed(R().wind); setRound(pid, { windFt: ft }); toast(`The wind blows at ${ft} ft.`); };
+  if ($("facing")) $("facing").onchange = e => setRound(pid, { facing: e.target.value });
   el.querySelectorAll("tr[data-k]").forEach(tr => {
     const k = tr.dataset.k, kind = tr.dataset.kind, P = kind + "/" + k.replace(/[.#$\[\]/]/g, "_");
     const cur = () => (R()[kind] || {})[k] || {};
-    tr.querySelector("[data-on]").onchange = e => { const u = { [P + "/on"]: e.target.checked }; if (k === "hands") u[P + "/n"] = crewAboard(pid).leftover; setRound(pid, u); };
+    tr.querySelector("[data-on]").onchange = e => {
+      const u = { [P + "/on"]: e.target.checked };
+      if (kind === "sail" && e.target.checked && st.stations) {
+        const used = sum(Object.entries(R().sail || {}).filter(([kk, x]) => x.on && kk !== k), ([kk, x]) => kk === "hands" ? (x.n || 0) : 1), room = +st.stations - used;
+        if (room <= 0) { e.target.checked = false; return toast(`Every one of her ${st.stations} Sail Stations is taken.`); }
+        if (k === "hands") u[P + "/n"] = Math.min(crewAboard(pid).leftover, room);
+      } else if (k === "hands") u[P + "/n"] = crewAboard(pid).leftover;
+      setRound(pid, u);
+    };
     const bi = tr.querySelector("[data-bonus]"); if (bi) bi.onchange = () => setRound(pid, { [P + "/bonus"]: parseInt(bi.value) || 0 });
     tr.querySelector("[data-mode]").onchange = e => setRound(pid, { [P + "/mode"]: e.target.value, [P + "/out"]: null, [P + "/roll"]: null });
     tr.querySelectorAll("[data-out]").forEach(b => b.onclick = () => setRound(pid, { [P + "/out"]: b.dataset.out, [P + "/on"]: true }));
@@ -353,7 +392,7 @@ function wire(pid, el, acts, st, r, fx, cb, weapons) {
     for (const a of acts) {
       const x = (R()[kind] || {})[keyOf(a.key)] || (R()[kind] || {})[a.key] || {};
       if (!x.on || x.mode === "table") continue;
-      const own = x.bonus != null ? x.bonus : actorBonus(a, bonusKind), add = (a.pc ? cbn.of(a.key) : 0) + (kind === "sail" ? (fx.sail || 0) : 0);
+      const own = x.bonus != null ? x.bonus : actorBonus(a, bonusKind), add = (a.pc ? cbn.of(a.key) : 0) + (kind === "sail" ? (fx.sail || 0) : 0) + (a.pc && kind === "sail" ? (pcWeather(a.key.slice(3)).pen || 0) : 0);
       const P = kind + "/" + keyOf(a.key);
       if (a.key === "hands") { const outs = []; for (let i = 0; i < (x.n || a.hands || 0); i++) outs.push(rnd(20) + add >= dc ? "p" : "f"); u[P + "/outs"] = outs; u[P + "/out"] = "set"; continue; }
       const d = rnd(20), tot = d + own + add; u[P + "/roll"] = tot; u[P + "/out"] = tot >= dc ? "p" : "f";
@@ -628,8 +667,8 @@ function statDialog(pid) {
   const h = ask(`<h2>Her Stat Block</h2><p class="sub">Read it from her ship type's note on the site, or paste her own note (a draft note isn't on the site), or write it in.</p>
     <div class="row"><input type="text" name="type" placeholder="Ship type, e.g. Sloop" value="${esc(pl.type || "")}"><button class="sm" type="submit" value="x-site">Read the type's note</button></div>
     <textarea name="paste" placeholder="Or paste her note here" rows="4"></textarea><div class="row"><button class="sm" type="submit" value="x-paste">Read what's pasted</button></div>
-    <div class="grid">${f("ac", "Armor Class", st.ac)}${f("hullMax", "Hull Points", st.hullMax)}${f("hullDice", "Hull Dice", st.hullDice)}${f("threshold", "Damage Threshold", st.threshold)}${f("init", "Initiative", st.init)}${f("stations", "Sail Stations", st.stations)}${f("speedUnit", "Speed Unit (ft)", st.speedUnit)}${f("maxSpeed", "Max Speed (ft)", st.maxSpeed)}${f("minCrew", "Fewest crew to sail", st.minCrew)}${f("maxCrew", "Most crew", pl.maxCrew || st.maxCrew)}${f("passengers", "Passengers (all aboard, crew included)", pl.passengers || st.passengers)}
-      <label>Properties</label><div>${[["sailPowered", "Sail Powered"], ["helmsman", "Helmsman Required"], ["cumbersome", "Cumbersome"], ["agile", "Agile"], ["mixed", "Mixed Propulsion"], ["oars", "Oars"]].map(([k, l]) => `<label class="inline"><input type="checkbox" name="p-${k}" ${(st.props || {})[k] ? "checked" : ""}> ${l}</label>`).join("")}<label class="inline">Independent Propulsion <input type="number" name="p-independent" value="${(st.props || {}).independent || 0}" style="width:60px"></label></div>
+    <div class="grid">${f("ac", "Armor Class", st.ac)}${f("hullMax", "Hull Points", st.hullMax)}${f("hullDice", "Hull Dice", st.hullDice)}${f("threshold", "Damage Threshold", st.threshold)}${f("init", "Initiative", st.init)}${f("stations", "Sail Stations", st.stations)}<label>Wind-powered stations</label><input type="number" name="windStations" min="0" value="${st.windStations ?? ""}" placeholder="from her properties (${windStations(Object.assign({}, st, { windStations: null }))})" title="how many of her stations are sails; in a Dead Wind they give nothing">${f("speedUnit", "Speed Unit (ft)", st.speedUnit)}${f("maxSpeed", "Max Speed (ft)", st.maxSpeed)}${f("minCrew", "Fewest crew to sail", st.minCrew)}${f("maxCrew", "Most crew", pl.maxCrew || st.maxCrew)}${f("passengers", "Passengers (all aboard, crew included)", pl.passengers || st.passengers)}
+      <label>Properties</label><div>${[["sailPowered", "Sail Powered"], ["helmsman", "Helmsman Required"], ["cumbersome", "Cumbersome"], ["agile", "Agile"], ["mixed", "Mixed Propulsion"], ["oars", "Oars"], ["fuel", "Fuel Powered"]].map(([k, l]) => `<label class="inline"><input type="checkbox" name="p-${k}" ${(st.props || {})[k] ? "checked" : ""}> ${l}</label>`).join("")}<label class="inline">Independent Propulsion <input type="number" name="p-independent" value="${(st.props || {}).independent || 0}" style="width:60px"></label></div>
       <label>Upgrades</label><input type="text" name="upgrades" value="${esc(upgrades(pid).join(", "))}" placeholder="Improved Sails, Deck Grip">
       <label>Weapons</label><textarea name="weapons" rows="3" placeholder="one per line: Cannon, port">${esc(toArr(st.weapons).map(w => w.name + (w.side ? ", " + w.side : "")).join("\n"))}</textarea></div>`, async fd => {
     const g = k => String(fd.get(k) || "").trim(), n = k => g(k) === "" ? null : num(g(k));
@@ -637,7 +676,7 @@ function statDialog(pid) {
     const weapons = g("weapons").split(/\n/).map(l => l.trim()).filter(Boolean).map(l => { const [name, side] = l.split(",").map(x => x.trim()); const known = old.find(w => lc(w.name) === lc(name)) || book.find(w => lc(w.name) === lc(name)); return Object.assign({}, known || { name, ammo: [] }, { name: known ? known.name : name, side: (side || (known && known.side) || "").toLowerCase() || null }); });
     const missing = weapons.filter(w => !toArr(w.ammo).length).map(w => w.name);
     const ns = Object.assign({}, stats(pid), { ac: n("ac"), hullMax: n("hullMax"), hullDice: g("hullDice") || null, threshold: n("threshold"), init: n("init"), stations: n("stations"), speedUnit: n("speedUnit"), maxSpeed: n("maxSpeed"),
-      props: { sailPowered: !!fd.get("p-sailPowered"), helmsman: !!fd.get("p-helmsman"), cumbersome: !!fd.get("p-cumbersome"), agile: !!fd.get("p-agile"), mixed: !!fd.get("p-mixed"), oars: !!fd.get("p-oars"), independent: parseInt(fd.get("p-independent")) || 0 },
+      props: { sailPowered: !!fd.get("p-sailPowered"), helmsman: !!fd.get("p-helmsman"), cumbersome: !!fd.get("p-cumbersome"), agile: !!fd.get("p-agile"), mixed: !!fd.get("p-mixed"), oars: !!fd.get("p-oars"), fuel: !!fd.get("p-fuel"), independent: parseInt(fd.get("p-independent")) || 0 }, windStations: n("windStations"),
       upgrades: g("upgrades").split(",").map(x => x.trim()).filter(Boolean), weapons, minCrew: n("minCrew") });
     const u = { ["places/" + pid + "/stats"]: ns };
     if (n("maxCrew") != null) u["places/" + pid + "/maxCrew"] = n("maxCrew");
@@ -650,7 +689,7 @@ function statDialog(pid) {
   const pop = h.pop, put = s => {
     const set = (k, v) => { const i = pop.querySelector(`[name=${k}]`); if (i && v != null) i.value = v; };
     for (const k of ["ac", "hullMax", "hullDice", "threshold", "init", "stations", "speedUnit", "maxSpeed", "minCrew", "maxCrew", "passengers"]) set(k, s[k]);
-    for (const k of ["sailPowered", "helmsman", "cumbersome", "agile", "mixed", "oars"]) { const c = pop.querySelector(`[name=p-${k}]`); if (c) c.checked = !!s.props[k]; }
+    for (const k of ["sailPowered", "helmsman", "cumbersome", "agile", "mixed", "oars", "fuel"]) { const c = pop.querySelector(`[name=p-${k}]`); if (c) c.checked = !!s.props[k]; }
     set("p-independent", s.props.independent || 0);
     if (s.upgrades) set("upgrades", s.upgrades.join(", "));
     if (s.weapons && s.weapons.length) set("weapons", s.weapons.map(w => w.name + (w.side ? ", " + w.side : "")).join("\n"));

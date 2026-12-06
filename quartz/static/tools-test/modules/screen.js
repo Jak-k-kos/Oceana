@@ -12,11 +12,17 @@ import { isKeeper } from "../core/keeper.js";
 import * as C from "../core/coins.js";
 import { places, place, peopleAt, personName, linkedTo, crewAboard, roleOf, ROLE_CHIP } from "./people.js";
 import { sheetOf, ABIL, ABIL_NAME, SKILLS, mod, prof, saveBonus, skillBonus, passive, initiative, slotMax, pact, saveDCOf, personOf, keeperRefresh, shortRestDialog, CONDITIONS } from "./sheet.js";
-import { addCoins } from "./inventory.js";
+import { addCoins, soakPeople, clothesForAll, packFor, searchBodies, itemsAt } from "./inventory.js";
 import { dawnDialog } from "./dawn.js";
+import { wxOf, wxLine, TEMPS, SKIES, LEVELS, WINDS, DIRS } from "./weather.js";
 
 const sgn = n => (n >= 0 ? "+" : "") + n;
-const sheetsLive = () => store.all("sheets").filter(s => !s.archived).map(s => sheetOf(s.id)).filter(Boolean).sort((a, b) => String(a.name).localeCompare(b.name));
+/* The party in the bunks' order: place by place as the Register lists them, each in its bunk order;
+   anyone in no bunk last, by name. */
+const sheetsLive = () => {
+  const rank = {}; let n = 0; for (const pl of places()) for (const p of peopleAt(pl.id)) if (p.link && p.link.type === "pc") rank[p.link.id] = n++;
+  return store.all("sheets").filter(s => !s.archived).map(s => sheetOf(s.id)).filter(Boolean).sort((a, b) => ((rank[a.id] ?? 1e9) - (rank[b.id] ?? 1e9)) || String(a.name).localeCompare(b.name));
+};
 const cardsLive = () => store.all("cards").filter(c => !c.archived);
 const where = id => { const p = personOf(id); return p ? place(p.place) : null; };
 const cardWhere = id => { const p = linkedTo("card", id); return p ? place(p.place) : null; };
@@ -41,7 +47,9 @@ export function screenPage(el) {
 
   <div class="card"><h3 class="sub3">Ships</h3>${shipsTable(ships)}</div>
 
-  <div class="card"><div class="titlerow"><h3 class="sub3">Weather and the Sea</h3><button class="sm" id="envAdd">Add from a note...</button></div>${weatherHtml(ships)}${envHtml(round)}${countersHtml()}</div>
+  <div class="card"><div class="titlerow"><h3 class="sub3">Weather and Water</h3><button class="sm" id="envAdd">Add from a note...</button></div>
+    ${wxTableHtml()}
+    <div class="row"><button class="sm" id="wxRain" title="Rain and spray: wet until dry">Rain and spray...</button><button class="sm" id="wxHeavy" title="Heavy rain: what would be ruined is">Heavy rain...</button><button class="sm" id="wxSoak" title="Overboard or swimming: everything not in a waterproof container">Went under...</button><button class="sm" id="wxClothes">Give everyone clothes</button></div>${weatherHtml(ships)}${envHtml(round)}${countersHtml()}</div>
 
   <div class="card"><div class="titlerow"><h3 class="sub3">The Encounter</h3><div class="row"><button class="sm" id="foeAdd">Add from the deck...</button><a class="sm" href="#/foes">The Enemy Deck</a></div></div>${foesHtml()}<div id="foeBlocks">${FOE_BLOCKS}</div></div>
 
@@ -114,11 +122,26 @@ async function loadDays(ships, el) {
 }
 
 /* ---------------- Weather ---------------- */
+/* Every ship and port: its temperature, sky, wind and direction, and what happens to its chests. */
+function wxTableHtml() {
+  const ps = places(); if (!ps.length) return "";
+  const opt = (list, v) => list.map(x => `<option value="${esc(x)}" ${v === x ? "selected" : ""}>${esc(x[0].toUpperCase() + x.slice(1))}</option>`).join("");
+  return `<div class="tablewrap"><table class="wxt"><thead><tr><th>Where</th><th>Temperature</th><th>Sky</th><th>Wind</th><th>Chests</th></tr></thead><tbody>${ps.map(p => {
+    const w = wxOf(p.id), ship = p.kind === "ship";
+    return `<tr data-wxp="${esc(p.id)}"><td><b>${esc(p.name)}</b><div class="mini">${esc(wxLine(p.id))}</div></td>
+      <td data-l="Temperature"><select data-w="temp">${opt(TEMPS, w.temp)}</select></td>
+      <td data-l="Sky"><select data-w="sky">${opt(SKIES, w.sky)}</select>${w.sky !== "clear" ? ` <select data-w="lvl">${opt(LEVELS, w.lvl)}</select>` : ""}</td>
+      <td data-l="Wind"><select data-w="wind">${opt(WINDS, w.wind)}</select>${w.wind !== "dead" ? ` <select data-w="dir">${DIRS.map(d => `<option ${w.dir === d ? "selected" : ""}>${d}</option>`).join("")}</select>` : ""}</td>
+      <td data-l="Chests"><div class="row">${ship ? `<button class="sm" data-chest="struck" title="The hull is struck: the hold's stores step down, and stowed gear aboard counts as caught in spray">Struck hull</button><button class="sm danger" data-chest="swamped" title="The hold floods or she capsizes: stowed gear aboard goes under">Swamped</button>` : `<button class="sm" data-chest="flooded" title="Storm surge or a leaking roof: stowed gear here counts as caught in spray">Flooded</button><button class="sm danger" data-chest="swept" title="A great wave: stowed gear here goes under">Swept away</button>`}</div>
+        <label class="inline mini"><input type="checkbox" data-w="night" ${w.night ? "checked" : ""}> soaked all night (nothing dries at dawn)</label></td></tr>`;
+  }).join("")}</tbody></table></div><p class="mini">The players see each place's weather by the date. Penalties follow House Rules' Weather table, by what each character wears.</p>`;
+}
+/* The characters at a place: aboard if it's a ship (not those ashore while she's docked), all of them on land. */
+const pcsAt = pid => peopleAt(pid).filter(p => p.link && p.link.type === "pc" && !((place(pid) || {}).kind === "ship" && p.ash)).map(p => p.link.id);
 function weatherHtml(ships) {
   if (!ships.length) return "";
   const r0 = store.get("rounds/" + ships[0].id) || {}, ticks = Object.entries(ruleSection("sail_dc"));
-  return `<div class="row"><label class="inline">Wind for every ship <select id="wxWind">${["dead", "light", "medium", "heavy"].map(w => `<option value="${w}" ${(r0.wind || "light") === w ? "selected" : ""}>${w[0].toUpperCase() + w.slice(1)}</option>`).join("")}</select></label></div>
-    <div class="choices">${ticks.map(([n, v]) => `<label class="inline"><input type="checkbox" data-wx="${esc(n)}" ${(r0.ticks || {})[n.replace(/[.#$\[\]/]/g, "_")] || (r0.ticks || {})[n] ? "checked" : ""}> ${esc(n.replace(/\s*\((weather|environment)\)/i, ""))} ${+v >= 0 ? "+" : ""}${esc(v)}</label>`).join("")}</div>
+  return `<div class="choices">${ticks.map(([n, v]) => `<label class="inline"><input type="checkbox" data-wx="${esc(n)}" ${(r0.ticks || {})[n.replace(/[.#$\[\]/]/g, "_")] || (r0.ticks || {})[n] ? "checked" : ""}> ${esc(n.replace(/\s*\((weather|environment)\)/i, ""))} ${+v >= 0 ? "+" : ""}${esc(v)}</label>`).join("")}</div>
     <p class="mini">These set the Sail DC on every ship's Ship Actions page at once.</p>`;
 }
 
@@ -202,7 +225,11 @@ function wireBlocks(box) { box.querySelectorAll("details[data-fb]").forEach(d =>
 function foesHtml() {
   const fs = Object.entries(store.get("screen/foes") || {}).filter(([k, f]) => f && k[0] !== "_" && typeof f === "object");
   if (!fs.length) return `<p class="note">No foes set out. Add some from the deck, or link tokens to the deck in Owlbear.</p>`;
-  return `<div class="tablewrap"><table><thead><tr><th>Foe</th><th>HP</th><th>AC</th><th>Init</th><th></th></tr></thead><tbody>${fs.map(([id, f]) => `<tr class="${(+f.hp || 0) <= 0 ? "down" : ""}"><td><a href="#/foes/${esc(f.card)}">${esc(f.name)}</a></td><td><span class="tracker"><input type="number" data-fhp="${esc(id)}" value="${+f.hp || 0}" style="width:64px"> / ${+f.max || 0}</span></td><td>${esc(f.ac ?? "-")}</td><td>${f.init != null ? f.init : "-"}</td><td><button class="sm danger" data-fdel="${esc(id)}">x</button></td></tr>`).join("")}</tbody></table></div>
+  const goneSay = { escaped: "escaped", lost: "body lost" };
+  return `<div class="tablewrap"><table><thead><tr><th>Foe</th><th>HP</th><th>AC</th><th>Init</th><th>Pack</th><th></th></tr></thead><tbody>${fs.map(([id, f]) => `<tr class="${(+f.hp || 0) <= 0 || f.gone ? "down" : ""}"><td><input type="text" data-fname="${esc(id)}" value="${esc(f.name)}" style="width:12em" title="Rename"> <a class="mini" href="#/foes/${esc(f.card)}">card</a>${f.gone ? ` <span class="chip">${goneSay[f.gone] || f.gone}</span>` : f.searched ? ` <span class="chip">searched</span>` : ""}</td><td><span class="tracker"><input type="number" data-fhp="${esc(id)}" value="${+f.hp || 0}" style="width:64px"> / ${+f.max || 0}</span></td><td>${esc(f.ac ?? "-")}</td><td>${f.init != null ? f.init : "-"}</td>
+    <td><a class="sm" href="#/inv/foe:${esc(id)}">${itemsAt("foe:" + id).length} thing${itemsAt("foe:" + id).length === 1 ? "" : "s"}</a></td>
+    <td><div class="row">${f.gone ? "" : `<button class="sm" data-fgone="escaped" data-f="${esc(id)}" title="They got away, with whatever they carried">Escaped</button><button class="sm" data-fgone="lost" data-f="${esc(id)}" title="Over the side or burned: what they carried is lost">Body lost</button>`}<button class="sm danger" data-fdel="${esc(id)}">x</button></div></td></tr>`).join("")}</tbody></table></div>
+    <div class="row"><a class="sm" href="#/inv/enc:pool">The encounter's spoils (${itemsAt("enc:pool").length})</a><button class="sm primary-sm" id="foeSearch" title="Everything the fallen carried, and the spoils, into one loot pile the players can see">Search the bodies...</button></div>
     <div class="row"><button class="sm" id="foeRoll">Roll their initiative</button><button class="sm danger" id="foeClear">Clear the encounter</button></div>`;
 }
 /* ---------------- Loot piles ---------------- */
@@ -371,6 +398,37 @@ function shortRestPick(ss) {
 
 /* ---------------- Wiring ---------------- */
 function wire(el, ss, cards, ships) {
+  // Water: rain on the guns, a soaking for those who went in, a struck hold, and clothes for all
+  const pickPcs = (title, note, go, only) => ask(`<h2>${esc(title)}</h2><p class="sub">${esc(note)}</p><div class="choices">${ss.map(x => `<label class="inline"><input type="checkbox" name="who" value="${esc(x.id)}" ${!only || only.includes(x.id) ? "checked" : ""}> ${esc(x.name)}</label>`).join("")}</div>`, fd => { const who = fd.getAll("who"); if (!who.length) return toast("Pick who."); go(who); }, title.replace(/\.+$/, ""));
+  $("wxRain").onclick = () => pickPcs("Rain and Spray", "What they wear and carry gets wet until it dries, unless their outermost layer is waterproof; the backpack too, unless things are in a water-resistant or waterproof container. Guns without sure-fire can't fire. Nothing is ruined.", who => soakPeople(who, "spray"));
+  $("wxHeavy").onclick = () => pickPcs("Heavy Rain", "As rain and spray, but it soaks through: anything that would be ruined is.", who => soakPeople(who, "heavy"));
+  $("wxSoak").onclick = () => pickPcs("Went Under", "Overboard or swimming: everything they carry that isn't in a waterproof container takes what a soaking does to it. Waterproof clothing doesn't help.", who => soakPeople(who, "under"));
+  // The weather for each ship and port; rain asks whether to soak those on deck
+  el.querySelectorAll("[data-wxp]").forEach(tr => {
+    const pid = tr.dataset.wxp;
+    tr.querySelectorAll("[data-w]").forEach(c => c.onchange = async () => {
+      const k = c.dataset.w, v = c.type === "checkbox" ? (c.checked || null) : c.value, u = { ["places/" + pid + "/wx/" + k]: v };
+      if (k === "wind" && (place(pid) || {}).kind === "ship") u["rounds/" + pid + "/wind"] = v;
+      await store.commit(u, { undo: false, label: "the weather" });
+      const w = wxOf(pid);
+      if ((k === "sky" || k === "lvl") && w.sky === "rain") {
+        const who = pcsAt(pid); if (!who.length) return;
+        const heavy = w.lvl === "heavy";
+        confirmBox(`${heavy ? "Heavy Rain" : "Rain"} at ${(place(pid) || {}).name || ""}`, `Soak everyone out in it? ${heavy ? "Heavy rain ruins what would be ruined." : "Rain only makes things wet until they dry."} You can untick anyone sheltering below on the next step.`, "Soak them", () => pickPcs(heavy ? "Heavy Rain" : "Rain and Spray", "Those out in it.", ids => soakPeople(ids, heavy ? "heavy" : "spray"), who));
+      }
+    });
+    tr.querySelectorAll("[data-chest]").forEach(b => b.onclick = () => {
+      const kind = b.dataset.chest, who = pcsAt(pid), name = (place(pid) || {}).name || "";
+      const level = kind === "swamped" || kind === "swept" ? "under" : "spray";
+      const say2 = { struck: `The hull of ${name} is struck: every lot of provisions steps down one die, and stowed gear aboard counts as caught in rain and spray.`, swamped: `${name} is swamped: stowed gear aboard goes under. Only waterproof containers keep things dry.`, flooded: `Water gets in at ${name}: stowed gear here counts as caught in rain and spray.`, swept: `A great wave sweeps through ${name}: stowed gear here goes under.` }[kind];
+      confirmBox({ struck: "The Hull Is Struck", swamped: "Swamped", flooded: "Flooded", swept: "Swept Away" }[kind], say2, "So it is", async () => {
+        if (kind === "struck" && store.get("holds/" + pid)) { const L = await import("./larder.js"); await L.strikeHold(pid); }
+        if (who.length) await soakPeople(who, level, true); else toast("No one has gear stowed there.");
+      });
+    });
+  });
+  $("wxClothes").onclick = () => confirmBox("Clothes for Everyone?", "Every character wearing no clothes gets a set of common clothes, put on.", "Dress them", () => clothesForAll());
+  if ($("wxStruck")) $("wxStruck").onclick = () => { const hs = places().filter(p => (p.kind === "ship" || p.kind === "store") && store.get("holds/" + p.id)); if (!hs.length) return toast("No ship or storehouse keeps a hold."); ask(`<h2>The Hold Is Struck</h2><p class="sub">Every lot of provisions steps down one die, and charcoal not wrapped in oilskin is soaked.</p><div class="grid"><label>Which hold</label><select name="p">${hs.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></div>`, async fd => { const L = await import("./larder.js"); const r = await L.strikeHold(fd.get("p")); toast(r && r.committed ? "The hold is struck." : "Nothing there to spoil."); }, "Alas, it is"); };
   const R = k => $(k);
   R("dawnAll").onclick = () => dawnDialog();
   el.querySelectorAll("[data-dawn]").forEach(b => b.onclick = () => dawnDialog(b.dataset.dawn));
@@ -415,14 +473,18 @@ function wire(el, ss, cards, ships) {
     const E = await import("./enemies.js"), cs = E.enemies(); if (!cs.length) return toast("The deck is empty. Draw up a card first.");
     ask(`<h2>Set Out Foes</h2><div class="grid"><label>Card</label><select name="c">${cs.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select><label>How many</label><input type="number" name="n" min="1" max="30" value="1"><label>Hit points</label><select name="hp"><option value="fixed">The card's</option><option value="roll">Rolled from its dice</option></select></div>`, fd => {
       const c = cs.find(x => x.id === fd.get("c")), n = Math.max(1, Math.min(30, parseInt(fd.get("n")) || 1)), have = Object.values(store.get("screen/foes") || {}).filter(f => f && f.card === c.id).length, u = {};
-      for (let i = 0; i < n; i++) { const hp = fd.get("hp") === "roll" && c.hpDice ? roll(c.hpDice).total : (+c.hp || 1); u["screen/foes/" + uid("e")] = { card: c.id, name: `${c.name} ${have + i + 1}`, hp, max: hp, ac: c.ac ?? null, bonus: +c.init || 0 }; }
+      for (let i = 0; i < n; i++) { const hp = fd.get("hp") === "roll" && c.hpDice ? roll(c.hpDice).total : (+c.hp || 1); const fid = uid("e"); u["screen/foes/" + fid] = { card: c.id, name: `${c.name} ${have + i + 1}`, hp, max: hp, ac: c.ac ?? null, bonus: +c.init || 0 }; packFor(fid, c, u); }
       store.commit(u, { label: "setting out foes" });
     }, "Set them out");
   };
   el.querySelectorAll("[data-fhp]").forEach(i => i.onchange = () => store.commit({ ["screen/foes/" + i.dataset.fhp + "/hp"]: parseInt(i.value) || 0 }, { undo: false, label: "a foe's hit points" }));
-  el.querySelectorAll("[data-fdel]").forEach(b => b.onclick = () => store.commit({ ["screen/foes/" + b.dataset.fdel]: null }, { label: "a foe gone" }));
+  const dropPack = (fid, u) => { for (const i of itemsAt("foe:" + fid)) u["items/" + i.id] = null; return u; };
+  el.querySelectorAll("[data-fdel]").forEach(b => b.onclick = () => store.commit(dropPack(b.dataset.fdel, { ["screen/foes/" + b.dataset.fdel]: null }), { label: "a foe gone" }));
+  el.querySelectorAll("[data-fname]").forEach(i => i.onchange = () => store.commit({ ["screen/foes/" + i.dataset.fname + "/name"]: i.value.trim() || "Foe" }, { undo: false, label: "renaming a foe" }));
+  el.querySelectorAll("[data-fgone]").forEach(b => b.onclick = () => { const fid = b.dataset.f, f = store.get("screen/foes/" + fid) || {}; confirmBox(b.dataset.fgone === "escaped" ? "Escaped?" : "Body Lost?", `${f.name}${b.dataset.fgone === "escaped" ? " gets away" : "'s body is lost"}, and what ${b.dataset.fgone === "escaped" ? "they" : "it"} carried goes too.`, "So it is", () => store.commit(dropPack(fid, { ["screen/foes/" + fid + "/gone"]: b.dataset.fgone }), { label: "a foe gone" })); });
+  if (R("foeSearch")) R("foeSearch").onclick = () => ask(`<h2>Search the Bodies</h2><p class="sub">What the fallen carried (not those who escaped or were lost), and the encounter's spoils, go into one loot pile the players can see. Worn clothes come off bloodied.</p><div class="grid"><label>Called</label><input type="text" name="n" value="The fallen"><label>At</label><select name="p">${places().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></div>`, async fd => { const id = await searchBodies(fd.get("p"), String(fd.get("n") || "").trim()); if (id) toast("The loot is laid out."); }, "Search them");
   if (R("foeRoll")) R("foeRoll").onclick = () => { const u = {}; for (const [id, f] of Object.entries(store.get("screen/foes") || {})) if (f && id[0] !== "_" && typeof f === "object") u["screen/foes/" + id + "/init"] = rnd(20) + (+f.bonus || 0); store.commit(u, { undo: false, label: "foes' initiative" }); };
-  if (R("foeClear")) R("foeClear").onclick = () => confirmBox("Clear the Encounter?", "Every foe set out here goes.", "Clear it", () => store.commit({ "screen/foes": null }, { label: "clearing the encounter" }));
+  if (R("foeClear")) R("foeClear").onclick = () => confirmBox("Clear the Encounter?", "Every foe set out here goes, with their packs and the encounter's spoils (anything already searched is in its loot pile).", "Clear it", () => { const u = { "screen/foes": null }; for (const i of store.all("items").filter(i => /^(foe|enc):/.test(i.at || ""))) u["items/" + i.id] = null; store.commit(u, { label: "clearing the encounter" }); });
   loadDays(ships, el);
   if ($("foeBlocks")) wireBlocks($("foeBlocks"));
   loadFoeBlocks(el);

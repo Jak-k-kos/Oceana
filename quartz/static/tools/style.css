@@ -315,3 +315,35 @@ tr.down td{opacity:.55}
 details.foeblock{margin:6px 0;border:1px solid var(--line);border-radius:8px;padding:4px 8px}
 details.foeblock summary{cursor:pointer}
 details.foeblock .block{margin:6px 0 2px}
+/* Update 21: what a soaking does, dragging bunks, the Bazaar picker */
+.chip.soak{font-size:.72em;opacity:.8}
+.chip.soak-fine{opacity:.5}
+.chip.soak-ruined{color:var(--warn);border-color:var(--warn)}
+.bunk[draggable=true]{cursor:grab}
+.bunk.dragging{opacity:.45}
+.bunk.dropat{outline:2px dashed var(--accent);outline-offset:2px}
+.cplist .drow{padding:4px 2px}
+/* Update 22: the pack by where things are kept, containers and what's inside them */
+table.items tr.grp td{font-weight:600;color:var(--muted);border-bottom:1px solid var(--line);padding-top:10px;font-size:.9em;letter-spacing:.02em}
+table.items tr.nest1 td:first-child{padding-left:22px}
+table.items tr.nest2 td:first-child{padding-left:40px}
+table.items tr.nest3 td:first-child{padding-left:56px}
+table.items tr.nest td:first-child{border-left:2px solid var(--line)}
+.wxpill{font-family:inherit;font-size:.85em;white-space:normal;margin-left:6px}
+table.wxt select{max-width:9em}
+table.wxt td{vertical-align:top}
+.wearing .wgrid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 10px;align-items:center;max-width:520px}
+.wearing .wgrid select{width:100%}
+.newver{position:sticky;top:0;z-index:50;background:var(--accent);color:var(--accent-ink);padding:8px 12px;text-align:center}
+.newver button{margin-left:8px}
+details.basicacts{margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+details.basicacts summary{cursor:pointer;font-weight:600}
+select.rolesel{font-size:.8em;padding:1px 4px;margin-left:4px}
+details.dawnx{margin:4px 0 2px 24px}
+details.dawnx summary{cursor:pointer;font-size:.9em;color:var(--muted)}
+@media (max-width:640px){
+  table.wxt thead{display:none}
+  table.wxt tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}
+  table.wxt td{display:block;border:0;padding:3px 0}
+  table.wxt td[data-l]::before{content:attr(data-l);display:inline-block;min-width:7.5em;color:var(--muted);font-size:.85em}
+}

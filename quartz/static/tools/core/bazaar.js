@@ -16,6 +16,7 @@ export const PAGES = {
   store: /(^|\/)the bazaar\/general store\.md$/i,
   arms: /(^|\/)the bazaar\/arms and armor\.md$/i,
   apothecary: /(^|\/)the bazaar\/apothecary\.md$/i,
+  clothier: /(^|\/)the bazaar\/the clothier\.md$/i,
   port: /(^|\/)the bazaar\/port of call\.md$/i,
   recipes: /(^|\/)recipe book\/index\.md$/i,
   weapons: /(^|\/)sails and seas\/ship weapons\.md$/i,
@@ -24,7 +25,7 @@ export const PAGES = {
   houserules: /(^|\/)house rules\.md$/i,
   monsters: /(^|\/)monster parts\.md$/i,
 };
-export const PAGE_NAME = { provisions: "Provisions", supplies: "Ship Supplies", goods: "Raw Goods", store: "General Store", arms: "Arms and Armor", apothecary: "Apothecary", port: "Port of Call", recipes: "Recipe Book", weapons: "Ship Weapons", upgrades: "Ship Upgrades", shiptypes: "Ship types", houserules: "House Rules", monsters: "Monster Parts" };
+export const PAGE_NAME = { provisions: "Provisions", supplies: "Ship Supplies", goods: "Raw Goods", store: "General Store", arms: "Arms and Armor", apothecary: "Apothecary", clothier: "The Clothier", port: "Port of Call", recipes: "Recipe Book", weapons: "Ship Weapons", upgrades: "Ship Upgrades", shiptypes: "Ship types", houserules: "House Rules", monsters: "Monster Parts" };
 
 export function hashText(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
 

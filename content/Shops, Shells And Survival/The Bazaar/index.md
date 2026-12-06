@@ -15,15 +15,16 @@ Every port in Oceana has a market, from a few stalls lashed to a jetty to whole 
 Here a captain can feed a crew for a season, fit out a ship for war, or sell a hold of hard-won cargo for more than a year's wages. Little is made everywhere and nothing is made in plenty, so every island keeps a careful eye on what the tide brings in. This is what the markets sell, and how buying and selling is done.
 
 # Shops
-| Shop | What it sells |
-| --- | --- |
-| [[Provisions]] | Food, drink and livestock |
-| [[Port of Call]] | Meals, drinks, lodging, docking, hirelings and passage |
-| [[General Store]] | Everyday gear, sea gear, clothing, tools and instruments |
-| [[Apothecary]] | Medicine, draughts, poisons and a physician's services |
-| [[Arms and Armor]] | Weapons, firearms, armor, explosives and the gunsmith |
-| [[Ship Supplies]] | Ammunition, boarding gear, repair stores and fuel |
-| [[Raw Goods]] | Trade goods, gemstones, salvage and monster parts |
+| Shop               | What it sells                                            |
+| ------------------ | -------------------------------------------------------- |
+| [[Provisions]]     | Food, drink and livestock                                |
+| [[Port of Call]]   | Meals, drinks, lodging, docking, hirelings and passage   |
+| [[General Store]]  | Everyday gear, sea gear, clothing, tools and instruments |
+| [[Apothecary]]     | Medicine, draughts, poisons and a physician's services   |
+| [[Arms and Armor]] | Weapons, firearms, armor, explosives and the gunsmith    |
+| [[Ship Supplies]]  | Ammunition, boarding gear, repair stores and fuel        |
+| [[Raw Goods]]      | Trade goods, gemstones, salvage and monster parts        |
+| [[The Clothier]]   | Clothes, coats, hats and finery                          |
 
 # Fitting Out a Ship
 A ship's guns and refits aren't sold from a stall. They're ordered through the harbormaster, who finds the shipwrights and the dry dock and sees the work done. See [[Ship Weapons]], [[Ship Upgrades]] and [[Port of Call#Harbor|the Harbor]].

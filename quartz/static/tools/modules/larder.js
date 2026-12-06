@@ -25,6 +25,7 @@ import { payDialog, addCoins, allPurses } from "./inventory.js";
 import * as COINS from "../core/coins.js";
 import { onLog } from "../core/log.js";
 import { MARKUP } from "./larder/markup.js";
+import { waterFor } from "./weather.js";
 
 /* ---------------- Where the Larder lives on the page ----------------
    The Larder's page is built once and kept; it is laid into the tools' main panel when a hold is
@@ -493,9 +494,9 @@ function logLine(text, bad, flour) {
 
 function lotById(id){return S.lots.find(l=>l.id===+id);}
 
-const CARRY=["fp","cold","wet","dryOn","oil","hid","fate","fateAll","out"]; // what a lot's pieces keep when it is split
+const CARRY=["fp","cold","wet","dryOn","oil","hid","fate","fateAll","out","rest"]; // what a lot's pieces keep when it is split
 /* ---- Combining: like with like at once; loose goods are packed into cargo units at dawn ---- */
-const lotKey=l=>[l.item,l.form,l.die,l.die==="perish"?l.fp:"",l.cold?"cold":"",l.wet?1:0,l.wet&&l.dryOn?l.dryOn:"",l.oil?1:0,l.hid?1:0,l.fate||"",l.fateAll?1:0,l.sun?"sun"+l.dryOn:"",l.out||""].join("|"); // a lot under the Keeper's thumb keeps to itself
+const lotKey=l=>[l.item,l.form,l.die,l.die==="perish"?l.fp:"",l.cold?"cold":"",l.wet?1:0,l.wet&&l.dryOn?l.dryOn:"",l.oil?1:0,l.hid?1:0,l.fate||"",l.fateAll?1:0,l.sun?"sun"+l.dryOn:"",l.out||"",l.rest?"rest":""].join("|"); // a lot under the Keeper's thumb keeps to itself
 function combine(){
   const out=[],map={};
   for(const l of S.lots){
@@ -617,7 +618,8 @@ function pname(p,row){if(p._nm)return p._nm;if(row.people.length===1)return row.
 function findP(pid){for(const row of S.bunks){const p=row.people.find(x=>x.id===pid);if(p)return {p,row};}return null;}
 const rowById=rid=>S.bunks.find(r=>r.id===rid);
 const wantF=p=>RATION_LEVEL[p.f];
-const waterNeed=p=>p.flux&&!p.ease?2:1;
+// Water a day: the Weather table's water rations where the hold is (2 in extreme heat), doubled by Bilge Flux
+const waterNeed=p=>(p.flux&&!p.ease?2:1)*(SHIPID?waterFor(SHIPID):1);
 const wantW=p=>RATION_LEVEL[p.w]*waterNeed(p);
 function fedRec(pid){const j=jour();j.fed=j.fed||{};return j.fed[pid]||(j.fed[pid]={f:0,w:0,sp:{}});}
 const fedNow=pid=>{const j=jour();return (j.fed&&j.fed[pid])||{f:0,w:0,sp:{}};};
@@ -754,7 +756,9 @@ function reckonBunks(marks,shore){
     if(o.ther)return {pass:true};
     if(o.auto){const r=rollSave(p,o.dc,o.adv);if(!r.pass)rolledFail.push(`${pname(p,o.x.row)} ${r.tot} vs DC ${o.dc}`);return r;}
     const m=(marks[p.id]||{})[o.k];
-    return {pass:m!=="f"&&m!=="f5",by5:m==="f5"};
+    // A save no one marked is rolled for them (the dawn asks first, naming who)
+    if(!m){const r=rollSave(p,o.dc,o.adv);if(!r.pass)rolledFail.push(`${pname(p,o.x.row)} ${r.tot} vs DC ${o.dc}`);return r;}
+    return {pass:m==="p",by5:m==="f5"};
   };
   // The ills first: the night's short rest is when a sickness is fought.
   for(const o of owed.filter(o=>o.kind==="dis")){
@@ -839,6 +843,7 @@ function bunkReport(id,feedAll){
   return `<div class="bunkrep">${bits.join("")}</div>`;
 }
 // Saves still unmarked among the places that wake.
+function unmarkedList(ids){const out=[];dform.querySelectorAll(".mk").forEach(b=>{if(ids.includes(b.dataset.place)&&!((DMARKS[b.dataset.place]||{})[b.dataset.pid]||{})[b.dataset.k]){const line=b.closest(".saveline"),head=line?(line.querySelector("b")||{}).textContent||"":"";out.push(`${b.textContent.replace(/ [\u2713\u2717].*$/,"").trim()}: ${head.replace(/:$/,"")}`);}});return out;}
 function unmarked(ids){let n=0;dform.querySelectorAll(".mk").forEach(b=>{if(ids.includes(b.dataset.place)&&!((DMARKS[b.dataset.place]||{})[b.dataset.pid]||{})[b.dataset.k])n++;});return n;}
 function wireMarks(){
   const paint=b=>{const m=((DMARKS[b.dataset.place]||{})[b.dataset.pid]||{})[b.dataset.k]||"";b.className="mk"+(m?" mk-"+m:"");const base=b.textContent.replace(/ [✓✗].*$/,"");b.textContent=base+(m==="p"?" ✓":m==="f"?" ✗":m==="f5"?" ✗ 5+":"");};
@@ -951,6 +956,9 @@ function dawnHere(seen,burn,marks){
       continue;
     }
     if(l.die==="turning"){const x=loseFrac(l,10);logLine(say("turning",it.name,lc(it.name),x.roll,x.pct,lotAmt(l,x.lost)),true);continue;}
+    // Behind the curtain: a lot that just stepped down skips the next morning's roll (not at d4),
+    // so bad luck can't strip a lot two days running. The Keeper's thumb still rules.
+    if(l.rest&&!l.fate){delete l.rest;quiet++;continue;}
     let v;
     if(l.fate)thumbed.add(l.die);
     if(l.fate==="down")v=1;               // the Keeper's thumb, never shown
@@ -959,7 +967,7 @@ function dawnHere(seen,burn,marks){
     else v=rnd(parseInt(l.die.slice(1)));
     if(v===1&&l.cold&&!l.fate)v=rnd(parseInt(l.die.slice(1))); // the cold rolls at advantage: both must come up 1
     if(l.fate&&!l.fateAll){delete l.fate;delete l.fateAll;}
-    if(v===1){doStep(l);if(!DICE.includes(l.die)){delete l.fate;delete l.fateAll;}}else quiet++;
+    if(v===1){doStep(l);if(!DICE.includes(l.die)){delete l.fate;delete l.fateAll;}else if(l.die!=="d4")l.rest=1;}else quiet++;
   }
   // A die the Keeper's thumb pressed on is left out of the shared tally, so the log never contradicts itself.
   const told=Object.entries(shared).filter(([d])=>!thumbed.has(d));
@@ -1040,7 +1048,7 @@ const DAWN_PICK = {
   top(state) {
     if (state.form.feedall === undefined) state.form.feedall = true;
     return `<label class="inline feedall"><input type="checkbox" name="feedall" data-dawn="1" ${state.form.feedall ? "checked" : ""}> Feed every place that wakes from its own stores first</label>
-      <p class="note">${state.form.feedall ? "The bunks below are counted as though the stores were shared out first, so only those whose stores truly run out go without." : "The bunks below are counted as things stand now."} Tap a name to mark a save passed or failed. Anyone left unmarked passes.</p>`;
+      <p class="note">${state.form.feedall ? "The bunks below are counted as though the stores were shared out first, so only those whose stores truly run out go without." : "The bunks below are counted as things stand now."} Tap a name to mark a save passed or failed at the table. Anyone left unmarked is rolled for at sunrise.</p>`;
   },
   html(pid, state) {
     if (shoreSick(pid)) { if (!state.form._fresh) { DMARKS = {}; state.form._fresh = true; } const r = shoreReport(pid); return r ? `<h3 class="sub3">Sickness ashore at ${esc((store.get("places/" + pid) || {}).name || "")}</h3>` + r : ""; }
@@ -1065,10 +1073,10 @@ const DAWN_PICK = {
   },
   confirm(ids, state, back) {
     state.form.marks = clone(DMARKS);
-    const n = unmarked(ids);
+    const left = unmarkedList(ids), n = left.length;
     if (!n) return Promise.resolve(true);
     return new Promise(res => {
-      const h = coreAsk(`<h2>Saves Not Marked</h2><p class="sub">${n} save${n === 1 ? " is" : "s are"} not marked. Count ${n === 1 ? "it" : "them"} as passed?</p><div class="row"><button class="sm" type="submit" value="x-back">Go back and mark them</button></div>`, () => res(true), "Count them as passed", { noCancel: true });
+      const h = coreAsk(`<h2>Roll These for Them?</h2><p class="sub">${n} save${n === 1 ? " isn't" : "s aren't"} marked, so the tools will roll ${n === 1 ? "it" : "them"} at sunrise:</p><ul>${left.map(x => `<li>${esc(x)}</li>`).join("")}</ul><div class="row"><button class="sm" type="submit" value="x-back">Go back and mark them</button></div>`, () => res(true), "Roll them", { noCancel: true });
       h.pop.querySelector("button[value=x-back]").onclick = ev => { ev.preventDefault(); h.close(); res(false); back(); };
     });
   },
@@ -1102,7 +1110,12 @@ $("feedBtn").onclick=()=>{
   act(()=>feedNow(),()=>{const x=hunger();if(x.food||x.water)toast(`The stores ran short: ${[x.food&&`${x.food} still short of food`,x.water&&`${x.water} still short of water`].filter(Boolean).join(", ")}.`);});
 };
 function damage(){
-  confirmBox("The Hold Is Struck","Has the hold flooded, or the ship been badly hurt? Every lot of provisions steps down one die, and charcoal not wrapped in oilskin is soaked.","Alas, it has",()=>act(()=>{
+  confirmBox("The Hold Is Struck","Has the hold flooded, or the ship been badly hurt? Every lot of provisions steps down one die, and charcoal not wrapped in oilskin is soaked.","Alas, it has",()=>act(struckBody));
+}
+/* The Keeper's Cabin strikes a hold by name, without opening the Larder. */
+export async function strikeHold(pid){ return onHold(pid,()=>{struckBody();}); }
+function struckBody(){
+  {
     logLine(say("struck"),true,true);
     for(const l of S.lots){
       const it=item(l.item);
@@ -1111,7 +1124,7 @@ function damage(){
       if(l.die==="turning"){const x=loseFrac(l,10);logLine(line("turningAgain",{lot:lotName(l),n:lc(it.name),roll:x.roll,pct:x.pct,lost:lotAmt(l,x.lost),count:x.lost}),true);}
       else doStep(l,"seawater and ruin");
     }
-  }));
+  }
 }
 
 /* ---------------- Stowing ---------------- */
@@ -2662,21 +2675,40 @@ export async function stowHarvest(pid, goods, opts = {}) {
 /* Fire n rounds of an item from a place's hold, as the old Weapons tab did. Returns how many went. */
 /* Rations packed out of the hold for someone to carry (food, or water for skins): taken from the
    lots the crew would eat first. Returns how many rations came out and what they were. */
-export async function packRations(pid, drink, n, who) {
-  let got = 0; const names = new Set();
+export async function packRations(pid, drink, n, who, spoiled = false) {
+  let got = 0; const names = new Set(), props = new Set(), parts = [];
   await onHold(pid, () => {
     while (got < n - 1e-9) {
-      const lots = S.lots.filter(l => feedableAny(l, drink) && avail(l, false) > 0).sort((a, b) => urgency(a) - urgency(b) || (a.form === "cargo") - (b.form === "cargo"));
+      const lots = S.lots.filter(l => feedableAny(l, drink) && avail(l, spoiled) > 0).sort((a, b) => urgency(a) - urgency(b) || (a.form === "cargo") - (b.form === "cargo"));
       const l = lots[0]; if (!l) break;
       const it = item(l.item);
-      let k = unitsForRations(it, n - got); k = Math.min(k, avail(l, false)); if (k <= 0) break;
-      take(l, k, false); jot("rem", l.item, k); got += k * it.rat; names.add(lc(it.name));
+      let k = unitsForRations(it, n - got); k = Math.min(k, avail(l, spoiled)); if (k <= 0) break;
+      take(l, k, spoiled); jot("rem", l.item, k); got += k * it.rat; names.add(lc(it.name)); if (spoiled) props.add(it.spoil || "Sour");
+      // What each share was, so packed food keeps its Keep Die and can go back to the stores
+      parts.push({ src: l.item, rations: k * it.rat, die: l.die, days: l.die === "perish" ? Math.max(1, Math.ceil((l.fp || 0) / FP)) : null, spoil: it.spoil || "Sour", how: it.how || "", name: it.name });
     }
     if (!got) return false;
-    logLine(`${who || "Someone"} packs ${fmt(Math.floor(got + 1e-9))} ${drink ? "water " : ""}ration${Math.floor(got + 1e-9) === 1 ? "" : "s"} out of the stores (${[...names].join(", ")}).`);
+    logLine(`${who || "Someone"} packs ${fmt(Math.floor(got + 1e-9))} ${spoiled ? "spoiled " : ""}${drink ? "water " : ""}ration${Math.floor(got + 1e-9) === 1 ? "" : "s"} out of the stores (${[...names].join(", ")}).`, spoiled || undefined);
   });
-  return { got: Math.floor(got + 1e-9), names: [...names] };
+  return { got: Math.floor(got + 1e-9), names: [...names], props: [...props], parts };
 }
+/* Packed rations put back into the stores, at the Keep Die they've reached. */
+export async function returnRations(pid, parts, who) {
+  let back = 0;
+  await onHold(pid, () => {
+    for (const p of parts) {
+      const it = item(p.src); if (!it || !it.rat) continue;
+      const units = p.rations / it.rat, die = p.die === "perish" ? "perish" : (p.die || it.keep || "d20");
+      addLot(p.src, "loose", p.spoiled ? 0 : units, die, true, p.spoiled ? units : 0, die === "perish" ? (p.days || 1) * FP : undefined);
+      jot("add", p.src, units); back += p.rations;
+    }
+    if (!back) return false;
+    logLine(`${who || "Someone"} puts ${fmt(Math.floor(back + 1e-9))} packed ration${Math.floor(back + 1e-9) === 1 ? "" : "s"} back into the stores.`);
+  });
+  return back;
+}
+/* The save a spoiled ration owes, by its spoilage: its DC, and the sickness a failure brings. */
+export const SPOIL_SAVE = { Stagnant: { dc: 13, dis: "flux" }, Rancid: { dc: 12, dis: "rot" }, Fishy: { dc: 14, dis: "fever" }, Sour: { dc: 10, dis: null } };
 /* How many days the stores would feed everyone at this place as they're set to eat now. */
 export function storeDays(pid) {
   if (!store.get("holds/" + pid)) return null;

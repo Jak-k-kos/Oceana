@@ -87,7 +87,6 @@ cumbersome = 5
 ; The ticks offered in the Sail helper. name = how much the DC rises (a minus number makes it fall).
 ; Only what the vault names is listed; the Sail panel also has an "Other +/-" box for anything else.
 ; Lines marked "weather" or "environment" are lessened by Deck Grip; plain lines are not.
-Extreme Cold (weather) = 5
 Welestia's Rage: Mountainous Seas (environment) = 3
 The Long Swell: Heaving Sea (environment) = 3
 Beneath the Keel: The Heaving Sea (environment) = 3
@@ -165,6 +164,11 @@ light armor = 20
 medium armor = 30
 heavy armor = 40
 skill = 50
+feat = 60
+style = 40
+offhand = 15
+; feats that may not be trained (the distinctly magic ones, and Skilled)
+no_feats = Skilled, Magic Initiate, Ritual Caster, Spell Sniper, War Caster, Elemental Adept, Fey Touched, Shadow Touched, Metamagic Adept, Telekinetic, Telepathic, Artificer Initiate, Eldritch Adept
 ; a day at sea with a teacher counts this much (a day sailing under an expert counts fully for water vehicles)
 at_sea = 0.5
 

@@ -7,7 +7,7 @@
 import { register } from "../core/registry.js";
 import { store } from "../core/store.js";
 import { $, esc, uid, toArr, lc, fmt, rnd, roll } from "../core/util.js";
-import { ask, toast, snark, confirmTwice, tell } from "../core/ui.js";
+import { ask, toast, snark, confirmTwice, confirmBox, tell } from "../core/ui.js";
 import { isKeeper } from "../core/keeper.js";
 import { go } from "../core/app.js";
 import { crewTemplates } from "../core/text.js";
@@ -19,19 +19,46 @@ const sgn = n => (n >= 0 ? "+" : "") + n;
 const deck = () => Object.entries(store.get("enemies") || {}).filter(([k, e]) => e && k[0] !== "_" && typeof e === "object").map(([id, e]) => Object.assign({ id }, e)).sort((a, b) => String(a.name).localeCompare(b.name));
 export const enemies = deck;
 
+/* Whether a new card opens once it's made, or the deck stays put for the next one (remembered on this device). */
+const OPEN_AFTER = "oceana-tools-deck-open";
+const openAfter = () => { try { return localStorage.getItem(OPEN_AFTER) !== "0"; } catch (e) { return true; } };
+/* Cards that are the same: the same kind and name, AC and hit points. */
+const sameKey = c => [c.kind || "creature", lc(String(c.name || "").trim()), +c.ac || 0, +c.hp || 0].join("|");
+/* Tidy the deck: in each set of matching cards, keep the one set out in the encounter, else the oldest. */
+function tidyDeck() {
+  const groups = {}; for (const c of deck()) (groups[sameKey(c)] = groups[sameKey(c)] || []).push(c);
+  const inUse = new Set(Object.values(store.get("screen/foes") || {}).map(f => f && f.card).filter(Boolean));
+  const extra = [];
+  for (const g of Object.values(groups)) { if (g.length < 2) continue; g.sort((a, b) => (inUse.has(b.id) - inUse.has(a.id)) || String(a.id).localeCompare(String(b.id))); extra.push(...g.slice(1)); }
+  if (!extra.length) return toast("No two cards in the deck are the same.");
+  const names = {}; for (const c of extra) names[c.name] = (names[c.name] || 0) + 1;
+  confirmTwice("Tidy the Deck?", `${extra.length} extra card${extra.length === 1 ? "" : "s"}: ${Object.entries(names).map(([n, k]) => `${n}${k > 1 ? " x" + k : ""}`).join(", ")}. One of each stays (the one set out in the encounter, or the oldest).`, "Throw out the extras", async () => {
+    await store.commit(Object.fromEntries(extra.map(c => ["enemies/" + c.id, null])), { label: "tidying the deck" });
+    toast(`${extra.length} extra card${extra.length === 1 ? "" : "s"} thrown out.`);
+  });
+}
+/* Before cards go in, a word if their names are already in the deck. */
+function warnDupes(cards, go2) {
+  const have = new Set(deck().map(c => lc(c.name))), dup = cards.filter(c => have.has(lc(c.name)));
+  if (!dup.length) return go2();
+  confirmBox("Already in the Deck", `${dup.map(c => c.name).join(", ")} ${dup.length === 1 ? "is" : "are"} in the deck already. Add ${dup.length === 1 ? "another" : "them again"} anyway?`, "Add anyway", go2);
+}
 function deckPage(arg, el) {
   if (!isKeeper()) { el.innerHTML = `<div class="card"><p class="note">The Keeper's deck stays face down.</p></div>`; return; }
   if (arg) return cardPage(arg, el);
   const cs = deck(), line = c => `<div class="drow"><div class="row" style="justify-content:space-between"><a class="dhead" href="#/foes/${esc(c.id)}">${esc(c.name)}</a><span class="tag">${c.kind === "ship" ? `ship &middot; hull ${esc(c.ship && c.ship.hullMax || c.hp || "-")}` : `AC ${esc(c.ac ?? "-")} &middot; HP ${esc(c.hp ?? "-")} &middot; init ${sgn(+c.init || 0)}`}${toArr(c.carry).length ? " &middot; carries " + toArr(c.carry).map(x => esc(x.name)).join(", ") : ""}</span></div></div>`;
   el.innerHTML = `<div class="card"><h2>The Enemy Deck</h2><p class="sub">Your foes, beasts and enemy ships. Link a token in Owlbear to a card and it takes the card's HP, AC and initiative bonus; each token keeps its own hit points.</p>
-    <h3 class="sub3">Creatures</h3><div class="dlist">${cs.filter(c => c.kind !== "ship").map(line).join("") || `<p class="note">No creatures yet.</p>`}</div>
-    <h3 class="sub3">Ships</h3><div class="dlist">${cs.filter(c => c.kind === "ship").map(line).join("") || `<p class="note">No enemy ships yet.</p>`}</div>
     <h3 class="sub3">Add to the deck</h3>
     <div class="row"><button class="primary" id="bringAll">Bring in the Monster Parts creatures</button></div>
     <div class="row"><button class="primary" id="fromNotes">From the Creatures notes</button><button id="fromShips">From a Ship Types note</button><button id="paste">Paste a stat block</button><button id="fromCrew">From a crew template</button><button id="quick">Quick add</button></div>
     <div class="row" style="margin-top:6px"><button class="sm" id="newFoe">A blank creature</button><button class="sm" id="newShip">A blank enemy ship</button></div>
+    <div class="row"><label class="inline"><input type="checkbox" id="openAfter" ${openAfter() ? "checked" : ""}> Open a new card when it's made</label><button class="sm" id="tidy" title="Find cards that are the same and throw out the extras">Tidy the deck</button></div>
+    <h3 class="sub3">Creatures</h3><div class="dlist">${cs.filter(c => c.kind !== "ship").map(line).join("") || `<p class="note">No creatures yet.</p>`}</div>
+    <h3 class="sub3">Ships</h3><div class="dlist">${cs.filter(c => c.kind === "ship").map(line).join("") || `<p class="note">No enemy ships yet.</p>`}</div>
     <p class="mini">Cards read from a note keep a link to it: "Read it again" on the card brings in what you've changed in the note, and keeps the card's draughts and notes. In Owlbear, a token's right-click menu can also save it to the deck.</p></div>`;
   $("bringAll").onclick = bringAll;
+  $("openAfter").onchange = e => { try { localStorage.setItem(OPEN_AFTER, e.target.checked ? "1" : "0"); } catch (x) { } };
+  $("tidy").onclick = tidyDeck;
   $("fromNotes").onclick = () => notesDialog("creature");
   $("fromShips").onclick = () => notesDialog("ship");
   $("paste").onclick = pasteDialog;
@@ -52,6 +79,8 @@ export function blockHtml(c) {
     ${toArr(c.attacks).length ? `<p class="sub3">Actions</p>` + c.attacks.map(a => `<p><b><i>${esc(a.name)}.</i></b> ${a.text ? esc(a.text) : `${a.bonus !== "" && a.bonus != null ? sgn(+a.bonus) + " to hit, " : ""}${esc(a.damage)}${a.note ? `, ${esc(a.note)}` : ""}`}</p>`).join("") : ""}
     ${[["bonus", "Bonus Actions"], ["reactions", "Reactions"], ["legendary", "Legendary Actions"]].map(([k, h]) => toArr(c[k]).length ? `<p class="sub3">${h}</p>` + c[k].map(t => `<p><b><i>${esc(t.name)}.</i></b> ${esc(t.text)}</p>`).join("") : "").join("")}
     ${toArr(c.carry).length ? `<p class="sub3">Carries</p>` + c.carry.map(x => `<p><b>${esc(x.name)}</b> &times;${esc(x.n || 1)}${x.until ? ` <span class="mini">(lasts ${esc(x.until)})</span>` : ""}${x.text ? `<br><span class="mini">${esc(x.text)}</span>` : ""}</p>`).join("") : ""}
+    ${toArr(c.wears).length || toArr(c.gear).length ? `<p class="sub3">Wears and Gear</p><p>${esc([...toArr(c.wears), ...toArr(c.gear).map(x => x.name + ((x.n || 1) > 1 ? " x" + x.n : ""))].join(", "))}</p>` : ""}
+    ${toArr(c.loot).length ? `<p class="sub3">Loot</p><p>${esc(toArr(c.loot).map(x => x.name + (x.n ? " (" + x.n + ")" : "")).join(", "))}</p>` : ""}
     ${c.notes ? `<p class="note">${esc(c.notes)}</p>` : ""}</div>`;
 }
 function cardPage(id, el) {
@@ -93,6 +122,9 @@ async function editDialog(c, fresh) {
     <label>Reactions</label><textarea name="reactions" rows="2" placeholder="Name | what it does">${esc(lines(c.reactions, t => t.name + " | " + t.text))}</textarea>
     <label>Legendary</label><textarea name="legendary" rows="2" placeholder="Name | what it does">${esc(lines(c.legendary, t => t.name + " | " + t.text))}</textarea>
     <label>Carries</label><span><textarea name="carry" rows="2" placeholder="Deadman's draught | 1">${esc(lines(c.carry, x => x.name + " | " + (x.n || 1)))}</textarea>${remedies.length ? `<span class="mini">From the Apothecary: ${remedies.slice(0, 40).map(r => esc(r.name)).join(", ")}</span>` : ""}</span>
+    <label>Wears</label><textarea name="wears" rows="2" placeholder="Sailor's slops&#10;Wool cloak">${esc(toArr(c.wears).join("\n"))}</textarea>
+    <label>Gear</label><textarea name="gear" rows="2" placeholder="Cutlass | 1&#10;Pouch | 1">${esc(lines(c.gear, x => x.name + " | " + (x.n || 1)))}</textarea>
+    <label>Loot</label><span><textarea name="loot" rows="2" placeholder="2d6 x 10 SH&#10;Pearl | 1d4&#10;Map of the reef | 25%">${esc(lines(c.loot, x => x.name + (x.n ? " | " + x.n : "")))}</textarea><span class="mini">One line each: coin ("2d6 x 10 SH"), or a thing and how many ("1d4"), or its chance ("25%"). Each copy set out rolls its own.</span></span>
     <label>Notes</label><textarea name="notes">${esc(c.notes || "")}</textarea></div>`, async fd => {
     const g = k => String(fd.get(k) ?? "").trim(), num = k => g(k) === "" ? null : +g(k);
     const atk = g("attacks").split(/\n/).map(l => l.split("|").map(x => x.trim())).filter(a => a[0]).map(([name, b, damage, note]) => ({ name, bonus: b === "" || b == null ? "" : parseInt(b) || 0, damage: damage || "", note: note || "" }));
@@ -103,7 +135,10 @@ async function editDialog(c, fresh) {
       const r = remedies.find(x => lc(x.name) === lc(name)) || remedies.find(x => lc(x.name).startsWith(lc(name)));
       return { name: r ? r.name : name, n: Math.max(1, parseInt(n) || 1), until: r && r.fx ? r.fx.until || "" : "", text: r && r.fx ? String(r.fx.text || "").slice(0, 600) : "" };
     });
-    const o = Object.assign({}, keepOf(c), { name: g("name") || "Foe", kind: c.kind || "creature", ac: num("ac") ?? 10, saves: g("saves"), skills: g("skills"), senses: g("senses"), attacks: atk, traits: trt, bonus: named("bonus"), reactions: named("reactions"), legendary: named("legendary"), carry, notes: g("notes") });
+    const o = Object.assign({}, keepOf(c), { name: g("name") || "Foe", kind: c.kind || "creature", ac: num("ac") ?? 10, saves: g("saves"), skills: g("skills"), senses: g("senses"), attacks: atk, traits: trt, bonus: named("bonus"), reactions: named("reactions"), legendary: named("legendary"), carry, notes: g("notes"),
+      wears: g("wears").split(/\n/).map(x => x.trim()).filter(Boolean),
+      gear: g("gear").split(/\n/).map(l => l.split("|").map(x => x.trim())).filter(a => a[0]).map(([name, n]) => ({ name, n: Math.max(1, parseInt(n) || 1) })),
+      loot: g("loot").split(/\n/).map(l => l.split("|").map(x => x.trim())).filter(a => a[0]).map(([name, n]) => ({ name, n: n || "" })) });
     if (o.kind === "ship") {
       // each line a weapon and its side; its rounds come from the Ship Weapons note
       const guns = g("weapons").split(/\n/).map(l => l.trim()).filter(Boolean).map(l => { const [name, side] = l.split(",").map(x => x.trim()); const w = book.find(b => lc(b.name) === lc(name)) || book.find(b => lc(name).startsWith(lc(b.name))); return { name: w ? w.name : name, side: (side || "").toLowerCase() || null, ammo: w ? w.ammo : [] }; });
@@ -114,7 +149,7 @@ async function editDialog(c, fresh) {
     else { o.hp = num("hp") ?? 10; o.hpDice = g("hpDice"); o.init = num("init") ?? 0; o.speed = g("speed"); }
     const id = c.id || uid("f");
     await store.commit({ ["enemies/" + id]: o }, { label: fresh ? "a new card for the deck" : "editing " + o.name });
-    if (fresh) go("foes", id);
+    if (fresh && openAfter()) go("foes", id); else if (fresh) toast(`${o.name} is in the deck.`);
   }, "Keep the card", { wide: true });
 }
 
@@ -174,12 +209,12 @@ function pasteDialog() {
 /* What was read, to look over before it goes in the deck. One card opens in full; several are ticked. */
 function review(cards, from) {
   if (!cards.length) return toast(`No stat block could be read from ${from}.`);
-  if (cards.length === 1) return editDialog(cards[0], true);
+  if (cards.length === 1) return warnDupes(cards, () => editDialog(cards[0], true));
   ask(`<h2>${cards.length} Stat Blocks Read</h2><p class="sub">From ${esc(from)}. Tick the ones to keep; open any card afterwards to look it over.</p><div class="dlist">${cards.map((c, i) => `<div class="drow"><label class="inline"><input type="checkbox" name="k" value="${i}" checked> <b>${esc(c.name)}</b></label> <span class="tag">${c.kind === "ship" ? `hull ${esc(c.hp)}, AC ${esc(c.ac)}` : `AC ${esc(c.ac)}, HP ${esc(c.hp)}${c.hpDice ? " (" + esc(c.hpDice) + ")" : ""}, init ${sgn(+c.init || 0)}, ${toArr(c.attacks).length} actions`}</span></div>`).join("")}</div>`, async fd => {
     const keep = fd.getAll("k").map(Number), u = {};
     for (const i of keep) u["enemies/" + uid("f")] = cards[i];
     if (!keep.length) return;
-    await store.commit(u, { label: "adding to the deck" }); toast(`${keep.length} card${keep.length === 1 ? "" : "s"} added to the deck.`); go("foes");
+    warnDupes(keep.map(i => cards[i]), async () => { await store.commit(u, { label: "adding to the deck" }); toast(`${keep.length} card${keep.length === 1 ? "" : "s"} added to the deck.`); go("foes"); });
   }, "Add them", { wide: true });
 }
 async function reread(c) {
@@ -189,7 +224,7 @@ async function reread(c) {
   if (c.src.ship) fresh = await shipCard({ slug: c.src.slug, title: c.src.title });
   else { const bs = readStatBlocks(await pageText(c.src.slug), c.src.title); const b = bs.find(x => lc(x.name) === lc(c.src.name || "")) || bs[c.src.i || 0]; fresh = b ? cardFrom(b, Object.assign({}, c.src, { at: Date.now() })) : null; }
   if (!fresh) return toast("The note couldn't be read, or its stat block is gone. The card is unchanged.");
-  const keep = { name: c.name, carry: c.carry || [], notes: c.notes || "" };
+  const keep = { name: c.name, carry: c.carry || [], notes: c.notes || "", wears: c.wears || [], gear: c.gear || [], loot: c.loot || [] };
   const o = Object.assign({}, fresh, keep); o.src = Object.assign({}, fresh.src || c.src, { at: Date.now() });
   await store.commit({ ["enemies/" + c.id]: o }, { label: "reading " + c.name + " again" });
   toast(`${c.name} read again from ${c.src.title}.`);

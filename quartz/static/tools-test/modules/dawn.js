@@ -70,13 +70,23 @@ export async function breakDawn(placeIds, newDay, form = {}) {
 }
 
 /* ---------------- The report ---------------- */
+/* The day's lines, one section to a place (so it's plain which hold spoiled what), with what belongs
+   to no place in particular first. */
+function reportBody(ctx) {
+  const line = l => `<p class="${l.bad ? "warn" : ""}">${esc(l.text)}</p>`;
+  const loose = ctx.lines.filter(l => !l.place), by = {};
+  for (const l of ctx.lines) if (l.place) (by[l.place] = by[l.place] || []).push(l);
+  const order = (ctx.placeIds || []).filter(id => by[id]).concat(Object.keys(by).filter(id => !(ctx.placeIds || []).includes(id)));
+  if (order.length < 2 && !loose.length) return `<div class="dsum">${ctx.lines.map(line).join("")}</div>`;
+  return `<div class="dsum">${loose.map(line).join("")}</div>` + order.map(id => `<h3 class="sub3">${esc((store.get("places/" + id) || {}).name || "Elsewhere")}</h3><div class="dsum">${by[id].map(line).join("")}</div>`).join("");
+}
 function showReport(ctx, names) {
   const evs = ctx.newDay && ctx.date ? eventsOn(ctx.date) : [];
   const eve = ctx.newDay && ctx.date ? eveOf(ctx.date) : [];
   const saves = ctx.saves.map((s, i) => `<div class="drow"><div class="row" style="justify-content:space-between"><span>${esc(s.name)}: ${esc(s.what)}${s.dc ? `, DC ${esc(s.dc)}` : ""}</span><label class="inline"><input type="checkbox" name="fail${i}"> failed</label></div></div>`).join("");
   ask(`<h2>Dawn Breaks</h2><p class="sub">${esc(names.join(", "))}${ctx.date ? " &middot; " + esc(fmtDate(ctx.date)) : ""}</p>
     ${evs.length ? `<div class="block">${evs.map(e => `<p><b>${e.note ? `<a href="${noteUrl(e.note)}" target="_top">${esc(e.name)}</a>` : esc(e.name)}</b>${e.night ? ` (the ${nightWord(e.night)} night of ${e.of})` : ""}${e.description ? ` <span class="note">${esc(e.description)}</span>` : ""}</p>`).join("")}</div>` : ""}
-    <div class="dsum">${ctx.lines.map(l => `<p class="${l.bad ? "warn" : ""}">${esc(l.text)}</p>`).join("")}</div>
+    ${reportBody(ctx)}
     ${saves ? `<h3 class="sub3">Saves Owed</h3><p class="note">Roll these at the table, then tick any that failed.</p><div class="dlist">${saves}</div>` : ""}`,
     async fd => {
       const failed = ctx.saves.filter((s, i) => fd.get("fail" + i));
@@ -101,7 +111,7 @@ export function dawnDialog(preselect, state) {
   }
   const d = store.get("meta/date");
   const extra = pid => registry.dawnPick.map(h => { try { return h.html(pid, state) || ""; } catch (e) { console.error(e); return ""; } }).join("");
-  const rows = ps.map(p => `<div class="drow"><label class="inline choice dhead"><input type="checkbox" name="p" value="${esc(p.id)}" ${state.pick.includes(p.id) ? "checked" : ""}> ${esc(p.name)} <span class="tag">${KIND_NAME[p.kind] || ""}${p.lastDawn ? " &middot; last dawn " + esc(p.lastDawn) : ""}${peopleAt(p.id).length ? " &middot; " + peopleAt(p.id).length + " aboard" : ""}</span></label>${extra(p.id)}</div>`).join("");
+  const rows = ps.map(p => `<div class="drow"><label class="inline choice dhead"><input type="checkbox" name="p" value="${esc(p.id)}" ${state.pick.includes(p.id) ? "checked" : ""}> ${esc(p.name)} <span class="tag">${KIND_NAME[p.kind] || ""}${p.lastDawn ? " &middot; last dawn " + esc(p.lastDawn) : ""}${peopleAt(p.id).length ? " &middot; " + peopleAt(p.id).length + " aboard" : ""}</span></label>${(x => x ? `<details class="dawnx" data-open="${esc(p.id)}" ${(state.open || {})[p.id] ?? /class="mk/.test(x) ? "open" : ""}><summary>The morning's choices, already filled in from the rules</summary>${x}</details>` : "")(extra(p.id))}</div>`).join("");
   const read = form => { state.pick = [...form.querySelectorAll("input[name=p]")].filter(x => x.checked).map(x => x.value); state.cal = !!form.querySelector("input[name=cal]")?.checked; for (const x of form.querySelectorAll("[data-dawn]")) state.form[x.name] = x.type === "checkbox" ? x.checked : x.value; };
   const reopen = form => { read(form); closeAll(); dawnDialog(null, state); };
   const h = ask(`<h2>Dawn Breaks</h2><p class="sub">Which places wake? Those picked together share the same morning.</p>
@@ -119,6 +129,7 @@ export function dawnDialog(preselect, state) {
   const form = h.pop;
   form.addEventListener("click", ev => { const b = ev.target.closest("button[value=x-all],button[value=x-none]"); if (!b) return; ev.preventDefault(); form.querySelectorAll("input[name=p]").forEach(x => x.checked = b.value === "x-all"); }, true);
   form.querySelector("button.primary").addEventListener("click", () => read(form), true);
+  form.querySelectorAll("details.dawnx").forEach(dt => dt.addEventListener("toggle", () => { state.open = state.open || {}; state.open[dt.dataset.open] = dt.open; }));
   for (const x of registry.dawnPick) if (x.wire) try { x.wire(form, state, () => reopen(form)); } catch (e) { console.error(e); }
   return h;
 }

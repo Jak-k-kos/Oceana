@@ -9,7 +9,7 @@ import { startLog, onLog, entries, renderLog, who, setWho } from "./log.js";
 import { loadCalendar, calendarLoaded, fmtDate, eventsOn, eveOf, vaultDate, same, diffDays, months, noteUrl, nightWord } from "./date.js";
 import { registry } from "./registry.js";
 import { layAway, listBackups, restoreBackup, exportAll, restoreFile } from "./backup.js";
-import { DATA_VERSION, TEST_COPY, ROOT } from "../config.js";
+import { DATA_VERSION, TEST_COPY, ROOT, TOOLS_VERSION } from "../config.js";
 
 const here = new URL(".", import.meta.url);
 async function text(name) { try { const r = await fetch(new URL("../" + name, here), { cache: "no-cache" }); return r.ok ? await r.text() : ""; } catch (e) { return ""; } }
@@ -154,7 +154,20 @@ function whoDialog() {
 }
 
 /* ---------------- Start ---------------- */
+/* A newer update on the site: a banner asks to reload, so no one keeps running the old tools. */
+function watchVersion() {
+  const check = async () => {
+    try {
+      const t = await (await fetch(new URL("../config.js", import.meta.url).href + "?v=" + Date.now(), { cache: "no-store" })).text();
+      const m = t.match(/TOOLS_VERSION\s*=\s*(\d+)/); if (!m || +m[1] <= TOOLS_VERSION || document.getElementById("newVer")) return;
+      const d = document.createElement("div"); d.id = "newVer"; d.className = "newver"; d.innerHTML = `A new version of the tools is out. <button class="sm primary-sm">Tap to reload</button>`;
+      d.querySelector("button").onclick = () => location.reload(); document.body.prepend(d);
+    } catch (e) { }
+  };
+  setInterval(check, 5 * 60 * 1000); document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+}
 export async function boot(loadFeatures) {
+  watchVersion();
   followTheme(); startFrameFitting();
   const [w, r, c] = await Promise.all([text("words.txt"), text("rules.txt"), text("crew.txt")]);
   loadWords(w); loadRules(r); loadCrew(c);

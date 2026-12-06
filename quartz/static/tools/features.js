@@ -12,4 +12,5 @@ export async function loadFeatures() {
   await import("./modules/levelup.js");
   await import("./modules/harvest.js");
   await import("./modules/enemies.js");
+  await import("./modules/weather.js");
 }

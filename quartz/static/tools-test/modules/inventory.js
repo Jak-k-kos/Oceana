@@ -9,9 +9,9 @@
    Coins live in purses; the group purse is the Party Chest's purse ("party"). */
 import { register } from "../core/registry.js";
 import { store } from "../core/store.js";
-import { $, esc, uid, fmt, rnd, toArr, sum, lc } from "../core/util.js";
+import { $, esc, uid, fmt, rnd, roll, toArr, sum, lc } from "../core/util.js";
 import { say, ruleNum } from "../core/text.js";
-import { ask, toast, confirmTwice, confirmBox, snark, fitFrame } from "../core/ui.js";
+import { ask, toast, confirmTwice, confirmBox, snark, fitFrame, tell } from "../core/ui.js";
 import { isKeeper } from "../core/keeper.js";
 import { go } from "../core/app.js";
 import * as C from "../core/coins.js";
@@ -19,6 +19,7 @@ import { readSite, price, col, bazaarNameFor } from "../core/bazaar.js";
 import { fmtDate, diffDays } from "../core/date.js";
 import { entries, renderLog } from "../core/log.js";
 import { places, place, peopleAt, linkedTo, personName } from "./people.js";
+import { wxOf, dressPenalty } from "./weather.js";
 
 /* ---------------- Owners, purses, chests ---------------- */
 export const sheets = () => store.all("sheets").filter(s => !s.archived).sort((a, b) => String(a.name).localeCompare(b.name));
@@ -30,6 +31,9 @@ export function ownerName(at) {
   if (t === "pc") return (store.get("sheets/" + id) || {}).name || "Someone";
   if (t === "chest") return id === "party" ? "the Party Chest" : `the chest at ${(place(id) || {}).name || "somewhere"}`;
   if (t === "pile") return (store.get("piles/" + id) || {}).name || "a loot pile";
+  if (t === "foe") return (store.get("screen/foes/" + id) || {}).name || "a foe";
+  if (t === "enc") return "the encounter's spoils";
+  if (t === "crew") { const r = store.get("rows/" + id) || {}, ps = store.all("people").filter(p => p.row === id); return (ps.length === 1 ? personName(ps[0], r) : r.name) || "the crew"; }
   return at;
 }
 const purseName = id => id === "party" ? "the Party Chest" : id.startsWith("pc-") ? ownerName("pc:" + id.slice(3)) : ownerName("chest:" + id.slice(6));
@@ -39,7 +43,10 @@ const shownName = i => i.unid || i.name;
 /* Whose purse a debt is paid from by default: the debtor's own, or the Party Chest for the party. */
 const debtPurse = d => { const w = String(d.who || ""); const sh = sheets().find(s => s.id === w || s.name === w); return sh ? "pc-" + sh.id : "party"; };
 export const itemsAt = at => store.all("items").filter(i => i.at === at).sort((a, b) => String(a.name).localeCompare(b.name));
-export const LOCS = ["carried", "backpack", "oilskin bag", "sea chest aboard", "ashore"];
+export const LOCS = ["carried", "backpack", "stowed"];
+/* Where a character keeps things: worn or in hand, their own backpack, or stowed (the ship's chest
+   aboard, the inn chest ashore). Containers they own hold things too; see "Containers" below. */
+export const LOC_NAME = { carried: "Carried (worn)", backpack: "Backpack", stowed: "Stowed" };
 
 /* Pay from a purse; if it's short, offer the Party Chest; else "not enough". Calls done(paidFrom) or nothing. */
 export function payDialog(amount, fromPurse, what, done) {
@@ -90,12 +97,41 @@ export function modsFor(gunName, props) {
     return d ? Object.assign({}, m, { price: d.price }) : null;
   }).filter(Boolean);
 }
+/* The columns that say how an item behaves (read into the catalog, never into its note). */
+const TRAIT_COL = /^(size|when soaked|slot|warmth|protection|holds|tags)$/i;
+const WORDN = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, hundred: 100 };
+const numWord = w => /^\d+$/.test(w) ? +w : WORDN[lc(w)] || null;
+/* What a container's Holds says: a number is a limit, no number is none; the words say what fits. */
+export function parseHolds(t) {
+  t = lc(String(t || "").replace(/\*+/g, "")).trim(); if (!t || t === "-") return null;
+  const m = t.match(/\b(\d+)\b/), n = m ? +m[1] : null;
+  const kind = /\bbig\b/.test(t) ? "big" : /\bsmall\b/.test(t) ? "small" : /sheet|paper|letter|parchment|map|scroll|chart/.test(t) ? "papers"
+    : /vial|potion|draught|bottle/.test(t) ? "vials" : /valuable|gem|jewel|coin/.test(t) ? "valuables" : /spice|herb|powder|component/.test(t) ? "components"
+    : /arrow|bolt|bullet|needle|ball|shot|round/.test(t) ? "ammo" : "any";
+  return { n, kind, text: t };
+}
+const SLOTS = ["head", "hands", "body", "outer", "over", "accessory"];
+/* One row's traits, by the column names the Bazaar uses. */
+function traitsOf(head, r) {
+  const v = re => { const k = head.findIndex(h => re.test(String(h).trim())); return k < 0 ? "" : lc(String(r[k] || "").replace(/\*+/g, "")).trim(); };
+  const o = {}, sz = v(/^size$/), so = v(/^when soaked$/), sl = v(/^slot$/), wa = v(/^warmth$/), pr = v(/^protection$/), ho = v(/^holds$/), tg = v(/^tags$/);
+  if (/big/.test(sz)) o.size = "big"; else if (/small/.test(sz)) o.size = "small";
+  if (/ruin/.test(so)) o.soak = "ruined"; else if (/wet/.test(so)) o.soak = "wet"; else if (/fine/.test(so)) o.soak = "fine";
+  if (sl) { const ss = sl.split(/[,\/&]+|\band\b/).map(x => x.trim()).filter(x => SLOTS.includes(x)); if (ss.length) o.slot = ss; }
+  if (/cold/.test(wa)) o.warmth = "cold"; else if (/warm/.test(wa)) o.warmth = "warm";
+  if (/proof/.test(pr)) o.prot = "proof"; else if (/resist/.test(pr)) o.prot = "resist"; else if (pr) o.prot = "none";
+  const h = parseHolds(ho); if (h && h.kind !== "ammo") o.holds = h;
+  if (tg) o.tags = tg.split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+  return o;
+}
+let BAGS_IN_USE = 1;
+export const bagsInUse = () => BAGS_IN_USE;
 /* A row of Arms and Armor said in full, every column by its name: a weapon's damage and properties,
    armor's AC, Stealth, Swimming, Strength, and the time to don and to doff it. */
 function armsNote(head, r, pc, wc) {
   const out = [];
   head.forEach((h, i) => {
-    if (!i || i === pc || i === wc) return;
+    if (!i || i === pc || i === wc || TRAIT_COL.test(String(h).trim())) return;
     const v = String(r[i] == null ? "" : r[i]).replace(/\*+/g, "").trim(); if (!v || v === "-") return;
     const H = String(h).replace(/\*+/g, "").trim();
     if (/^(damage|properties|effect|range)$/i.test(H)) out.push(/^damage$/i.test(H) ? v : `${H}: ${v}`);
@@ -106,20 +142,26 @@ function armsNote(head, r, pc, wc) {
 }
 export async function loadCatalog() {
   try {
-    const site = await readSite({ only: ["store", "arms", "apothecary", "port"] });
+    const site = await readSite({ only: ["store", "arms", "apothecary", "clothier", "port"] });
     const out = []; MODS = []; DOUBLE = [];
-    for (const k of ["store", "arms", "apothecary"]) {
+    for (const k of ["store", "arms", "apothecary", "clothier"]) {
       const pg = site.pages[k]; if (!pg) continue;
       for (const t of pg.tables) {
         if (/gunsmith/i.test(t.h1 || "")) { readMods(t); continue; }   // mods are fitted to guns, never carried
         if (/services/i.test(t.h1 || "")) continue;                   // services are paid for, not carried
         const pc = col(t.head, /^price$/); if (pc < 0) continue;
-        const wc = col(t.head, /^(weight|wt\.?|lbs?\.?)$/i);
-        for (const r of t.rows) { const p = price(r[pc]); if (!r[0] || isNaN(p)) continue; const wt = wc >= 0 ? parseFloat(String(r[wc]).replace(/[^\d.\/]/g, "")) : NaN; out.push({ name: r[0].replace(/\*+/g, ""), price: p, wt: isNaN(wt) ? null : wt, shop: pg.title, section: t.h1, note: k === "arms" ? armsNote(t.head, r, pc, wc) : (r[r.length - 1] !== r[pc] ? r[r.length - 1] : ""), ammo: /^ammunition$/i.test(t.h1), arms: /arms and armor/i.test(pg.title) }); }
+        const wc = col(t.head, /^(weight|wt\.?|lbs?\.?)$/i), nc0 = col(t.head, /^notes?$/);
+        // The notes: a Notes column, or else the last column that isn't the price or one of the traits
+        let nc = nc0; if (nc < 0) for (let k = t.head.length - 1; k > 0; k--) if (k !== pc && k !== wc && !TRAIT_COL.test(String(t.head[k]).trim())) { nc = k; break; }
+        for (const r of t.rows) { const p = price(r[pc]); if (!r[0] || isNaN(p)) continue; const wt = wc >= 0 ? parseFloat(String(r[wc]).replace(/[^\d.\/]/g, "")) : NaN; out.push({ name: r[0].replace(/\*+/g, ""), price: p, wt: isNaN(wt) ? null : wt, shop: pg.title, section: t.h1, note: k === "arms" ? armsNote(t.head, r, pc, wc) : (nc >= 0 ? r[nc] || "" : ""), ammo: /^ammunition$/i.test(t.h1), arms: /arms and armor/i.test(pg.title), clothing: k === "clothier" || /^clothing$/i.test(t.h1 || ""), ...traitsOf(t.head, r) }); }
       }
     }
     // Armor says what it is ("Leather" on the page is "Leather armor" in a pack); Breastplate, Chain mail and the like already do
     for (const c of out) if (/^armou?r$/i.test(c.section || "") && !/armou?r|mail|shirt|breastplate|half plate|shield/i.test(c.name)) { c.page = c.name; c.name = c.name + " armor"; }
+    // A single round of any ammunition, priced at its pack's share rounded up to the next scallop
+    for (const c of out.slice()) { const k = packCount(c.name); if (c.ammo && k > 1 && ammoKind(c.name)) out.push(Object.assign({}, c, { name: c.name.replace(/\(\d+\)\s*$/, "(1)"), price: Math.ceil(c.price / k), single: true })); }
+    const cont = ((site.pages.store || {}).tables || []).find(t => /^containers$/i.test(t.h1 || ""));
+    const said = cont ? cont.after.join(" ") : ""; const bm = said.match(/only (\w+) protective bags?/i); BAGS_IN_USE = bm ? numWord(bm[1]) || 1 : 1;
     CATALOG = out.map(c => Object.assign(c, { gun: /^firearms?$/i.test(c.section || "") }));
     BLOCKS = []; for (const k of ["store", "arms", "apothecary"]) if (site.pages[k]) BLOCKS.push(...(site.pages[k].sections || site.pages[k].blocks || []));
     const pg = site.pages.port; PORT = [];
@@ -130,6 +172,7 @@ export async function loadCatalog() {
   } catch (e) { CATALOG = CATALOG || []; PORT = PORT || []; }
 }
 export const catalog = () => CATALOG || [];
+export const portRows = () => PORT || [];
 let BLOCKS = [];
 /* What a remedy does when it's used on a character: the Bazaar's Effect, or its own write-up
    where the table says "See below.", with how long it lasts. Nothing for what is done at once. */
@@ -215,6 +258,58 @@ export function stowAmmo(at, kind, n, u) {
   return n; // left over, for spare
 }
 
+/* Everyone starts in a set of common clothes, worn. Returns the update (or adds to one given). */
+export const CLOTHES_RE = /\b(clothes|slops|uniform|vestments|robes?|costume|dress|sweater|shirt)\b/i;
+export function startingClothes(sheetId, u = {}) {
+  u["items/" + uid("i")] = { name: "Common clothes", qty: 1, at: "pc:" + sheetId, loc: "carried", worn: true, wk: "wear", size: "big", bazaar: (catalogMatch("Common clothes") || {}).name || null, notes: "" };
+  return u;
+}
+/* The Keeper's "Give everyone clothes": a worn set of common clothes for every character wearing none. */
+export async function clothesForAll() {
+  const u = {}, given = [];
+  for (const sh of sheets()) { if (itemsAt("pc:" + sh.id).some(i => i.worn && CLOTHES_RE.test(i.name))) continue; startingClothes(sh.id, u); given.push(sh.name); }
+  if (!given.length) return toast("Everyone is already dressed.");
+  await store.commit(u, { label: "clothes for everyone", log: { kind: "item", text: `Common clothes for ${given.join(", ")}, put on.` } });
+  toast(`Dressed ${given.length}: ${given.join(", ")}.`);
+}
+/* How well something is kept from the water: the best protection of the containers around it. */
+const RANK = { none: 0, resist: 1, proof: 2 };
+function shelter(i) { let best = 0, k = i, d = 0; while (k && k.in && d++ < 4) { k = item(k.in); if (k) best = Math.max(best, RANK[protOf(k)] || 0); } return best; }
+/* Is the outermost layer they wear waterproof? (Over, or Outer if nothing is Over.) */
+export function outerProof(at) {
+  const worn = itemsAt(at).filter(i => i.worn && !i.ruined && isClothing(i)), over = worn.filter(i => slotsOf(i).includes("over")), outer = worn.filter(i => slotsOf(i).includes("outer"));
+  const top = over.length ? over : outer;
+  return top.some(i => [].concat(i.tags || rowOf(i).tags || []).some(t => /waterproof/i.test(t)) || /oilskin coat|poncho|rain cape|waxed canvas cape|sealskin coat/i.test(i.name || ""));
+}
+/* What a soaking reaches. Levels: "spray" (rain and spray), "heavy" (heavy rain: what would be ruined
+   is), "under" (going under). On a person: worn things and pockets (unless the outermost layer is
+   waterproof, which doesn't help under water), and the backpack, where protective containers keep
+   their contents dry: water-resistant from rain and spray, waterproof from everything. */
+export function reached(at, level) {
+  const need = level === "under" ? 2 : 1, cover = level !== "under" && outerProof(at);
+  return itemsAt(at).filter(i => {
+    const loc = i.loc || homeLoc(i); if (loc === "stowed") return false;
+    if (shelter(i) >= need) return false;
+    // A waterproof coat keeps your pockets dry, but not a gun in your hands: that needs sure-fire or a rain lock
+    if (cover && loc === "carried" && !i.in && !gunOf(i)) return false;
+    return true;
+  });
+}
+/* Stowed things in a chest that took water: a struck hull or a flooded inn is "spray", a swamped hold
+   or a swept-away inn is "under". */
+export function reachedStowed(at, level) { const need = level === "under" ? 2 : 1; return itemsAt(at).filter(i => i.loc === "stowed" && shelter(i) < need); }
+export const SOAK_WHY = { spray: "caught in the rain and spray", heavy: "soaked by heavy rain", under: "soaked through" };
+export async function soakPeople(ids, level, stowed = false) {
+  if (level === "rain") level = "spray"; if (level === "soak") level = "under";
+  let any = false;
+  for (const sid of ids) {
+    const at = "pc:" + sid, list = stowed ? reachedStowed(at, level) : reached(at, level);
+    if (!list.length) continue;
+    const r = await soakItems(list, stowed ? (level === "under" ? "the chest went under" : "water got into the chest") : SOAK_WHY[level], {}, level, true);
+    if (r && (r.wet.length || r.ruined.length)) any = true;
+  }
+  if (!any) toast("Nothing there minds the water.");
+}
 /* ---------------- Pages ---------------- */
 function invHome(arg, el) {
   const pcs = sheets();
@@ -224,13 +319,14 @@ function invHome(arg, el) {
   el.innerHTML = `<div class="card"><h2>Inventories</h2><p class="sub">Purses, packs and chests.</p>
     <h3 class="sub3">The Party</h3><div class="dlist">${pcs.map(pc).join("") || `<p class="note">No characters yet.</p>`}</div>
     <div class="row"><button id="addPc" class="sm">Add a character</button></div>
+    ${crewBags().length ? `<h3 class="sub3">The Crew's Sea Bags</h3><div class="dlist">${crewBags().map(([k, n]) => `<div class="drow"><a class="dhead" href="#/inv/${esc(k)}">${esc(n.replace(/^Sea bag: /, ""))}</a> <span class="tag">${itemsAt(k).length} items</span></div>`).join("")}</div>` : ""}
     <h3 class="sub3">Chests</h3><div class="dlist">${chest("party", "The Party Chest (the group purse)")}${places().filter(p => p.kind !== "ashore").map(p => chest(p.id, "Chest at " + p.name)).join("")}</div>
     <h3 class="sub3">Loot</h3><div class="dlist">${piles.map(p => `<div class="drow"><a class="dhead" href="#/inv/pile:${esc(p.id)}">${esc(p.name)}</a> <span class="tag">${esc((place(p.place) || {}).name || "")}${p.revealed ? "" : " &middot; hidden"}</span></div>`).join("") || `<p class="note">Nothing to loot.</p>`}</div>
     ${isKeeper() ? `<div class="row"><button id="newPile" class="sm">Make a loot pile</button></div>` : ""}
     <div class="row" style="margin-top:12px"><button id="toDebts">Debts</button><button id="toFlows">Coin flows and costs</button><button id="toPort">Port of Call</button></div></div>`;
   $("addPc").onclick = () => ask(`<h2>A New Character</h2><p class="sub">Their full sheet comes with the character sheets; for now, a name for their purse and pack.</p><div class="grid"><label>Name</label><input type="text" name="n" required></div>`, async fd => {
     const id = String(fd.get("n")).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || uid("pc");
-    await store.commit({ ["sheets/" + id]: { name: String(fd.get("n")).trim() } }, { label: "adding a character" }); go("inv", "pc:" + id);
+    await store.commit(startingClothes(id, { ["sheets/" + id]: { name: String(fd.get("n")).trim() } }), { label: "adding a character" }); go("inv", "pc:" + id);
   }, "Add");
   if ($("newPile")) $("newPile").onclick = () => ask(`<h2>A Loot Pile</h2><p class="sub">Hidden from the players until you tick Revealed.</p><div class="grid"><label>Name</label><input type="text" name="n" placeholder="Captain's cabin" required><label>At</label><select name="p">${places().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}<option value="">Somewhere else</option></select></div>`, async fd => {
     const id = uid("l"); await store.commit({ ["piles/" + id]: { name: String(fd.get("n")).trim(), place: fd.get("p") || null, revealed: false } }, { label: "making a loot pile", log: { kind: "pile", keeperOnly: true, text: say("inv.pileMade", { pile: fd.get("n") }), keeperOnly: true } }); go("inv", "pile:" + id);
@@ -238,54 +334,353 @@ function invHome(arg, el) {
   $("toDebts").onclick = () => go("debts"); $("toFlows").onclick = () => go("flows"); $("toPort").onclick = () => go("port");
 }
 
-/* What putting an item on means: armor, shields, quivers and magic are worn; weapons are wielded. */
+/* What putting an item on means: armor, shields and quivers are worn; weapons are wielded. An
+   item can be set by hand (Wear / Wield / neither); ammunition is never worn or wielded. */
+/* The Bazaar row an item came from (its traits ride along on it). */
+const rowOf = i => catalogMatch(i.bazaar || String(i.name || "").replace(/^\(ruined\)\s*/, "").replace(/\s*\+\d+$/, "")) || {};
+/* Clothing: by the slot its row gives, or by its name. */
+export function isClothing(i) { const c = rowOf(i); return !!(i.slot || c.slot || c.clothing || CLOTHES_RE.test(i.name || "") || /\b(coat|cloak|cape|poncho|hat|cap|hood|gloves|mittens|gauntlets|scarf|knits|furs|leathers|parka|mantle|tabard|fatigues|gown|suit)\b/i.test(i.name || "")); }
+export function slotsOf(i) {
+  if (i.slot) return [].concat(i.slot);
+  const c = rowOf(i); if (c.slot) return c.slot;
+  const n = String(i.name || "");
+  if (/poncho|rain cape|oilskin coat|waxed canvas cape|straw rain/i.test(n)) return ["over"];
+  if (/\b(coat|cloak|cape|mantle|tabard|parka|greatcoat)\b/i.test(n)) return /hood/i.test(n) ? ["outer", "head"] : ["outer"];
+  if (/\b(hat|cap|hood|helm|scarf|tricorn)\b/i.test(n)) return ["head"];
+  if (/\b(gloves|mittens|gauntlets)\b/i.test(n)) return ["hands"];
+  if (CLOTHES_RE.test(n) || /\b(knits|furs|leathers|fatigues|gown|suit|garb)\b/i.test(n)) return ["body"];
+  if (/\b(ring|necklace|earrings?|pendant|chain|pin|sash|baldric|money belt|cleats|apron|collar)\b/i.test(n)) return ["accessory"];
+  return [];
+}
+export const warmthOf = i => i.warmth || rowOf(i).warmth || null;
 function wearKind(i) {
+  if (i.wk !== undefined && i.wk !== null) return i.wk || null;
+  if (rowOf(i).slot) return "wear";
   if (i.holds) return "wear";
+  if (i.spare || i.ration || ammoKind(i.name) || /\b(arrows?|bolts?|bullets?|needles?)\b/i.test(i.name)) return null;
   const c = catalogMatch(i.bazaar || String(i.name).replace(/\s*\+\d+$/, "")) || {}, sec = String(c.section || "");
+  if (/ammunition/i.test(sec)) return null;
   if (/armou?r|shield/i.test(sec) || /\b(armou?r|shield|mail|breastplate|half plate|splint|plate)\b/i.test(i.name) || i.ac) return "wear";
-  if (c.arms && !/ammunition|thrown gear/i.test(sec)) return "wield";
-  if (/\b(dagger|sword|axe|bow|crossbow|mace|spear|club|staff|hammer|pistol|musket|blunderbuss|rapier|scimitar|trident|whip|sling|javelin|flail|pike|halberd|glaive|lance|sickle|maul|morningstar)\b/i.test(i.name)) return "wield";
-  if (i.magic || i.attune) return "wear";
+  if (/clothing/i.test(sec) || /\b(clothes|slops|coat|cloak|cape|hat|cap|hood|boots|gloves|mittens|sweater|vestments|uniform|costume|robes?|dress|poncho)\b/i.test(i.name)) return "wear";
+  if (c.arms && !/thrown gear/i.test(sec)) return "wield";
+  if (/\b(dagger|sword|cutlass|axe|bow|crossbow|mace|spear|club|staff|hammer|pistol|musket|blunderbuss|rapier|scimitar|trident|whip|sling|javelin|flail|pike|halberd|glaive|lance|sickle|maul|morningstar|harpoon)\b/i.test(i.name)) return "wield";
   return null;
 }
+/* Big or small, for the oilskin bag: set by hand, or guessed from what it is. */
+const SMALL_RE = /\b(arrows?|bolts?|bullets?|needles?|balls?|scattershot|letters?|paper|parchment|ink|pen|potions?|vials?|draughts?|tinctures?|tonics?|elixirs?|rings?|amulets?|necklaces?|earrings?|pendants?|tokens?|holy symbol|pouch|dice|cards|pipe|tobacco|snuff|cigars?|candles?|chalk|whistles?|keys?|coins?|gems?|pearls?|compass|sealing wax|soap|flasks?|bottles?|rations?|salts|powder|oil|drops|pills|wax|charm|trinket|locket|brooch|pin|comb|mirror)\b/i;
+export function sizeOf(i) {
+  if (i.size) return i.size;
+  if (rowOf(i).size) return rowOf(i).size;
+  // Pouches, cases, tubes, boxes and bottles that hold small things are small themselves
+  const h = !i.holds && holdsOf(i); if (h && ["papers", "vials", "valuables", "components", "small"].includes(h.kind)) return "small";
+  if (i.spare || i.ration || i.letter || ammoKind(i.name)) return "small";
+  const c = catalogMatch(i.bazaar || i.name) || {}, sec = String(c.section || "");
+  if (/ammunition|draughts|tinctures|remedies|healing|poison/i.test(sec)) return "small";
+  if (/armou?r|weapons|firearms|tools|instruments|clothing|containers|sea gear/i.test(sec) && !SMALL_RE.test(i.name)) return "big";
+  if (c.arms) return "big";
+  return SMALL_RE.test(i.name) ? "small" : "big";
+}
+/* What a soaking does to it: "fine", "wet" (unusable until it dries) or "ruined". */
+export const SOAK_NAME = { fine: "Fine", wet: "Wet until dry", ruined: "Ruined" };
+export function soakOf(i) {
+  if (i.soak) return i.soak;
+  const n = String(i.name || ""), row = rowOf(i);
+  // Clothes never get wet; finery is ruined, and only by going under (see soakItems)
+  if (isClothing(i) && !i.holds) return row.soak === "ruined" || /silk|velvet|lace|court|gown|feathered|kid gloves/i.test(n) ? "ruined" : "fine";
+  if (row.soak) return row.soak;
+  if (i.magic || i.attune) return "fine";
+  if (/oilskin|sealskin|waterproof/i.test(n)) return "fine";
+  if (i.spare === "ball" || i.spare === "shot") return "ruined";
+  if (i.ration === "food" || i.letter) return "ruined";
+  if (/spellbook/i.test(n)) return "wet";
+  if (/\b(paper|parchment|letters?|books?|logbook|maps?|scrolls?|charts?|tobacco|snuff|cigars?|playing cards)\b/i.test(n)) return "ruined";
+  const c = catalogMatch(i.bazaar || String(n).replace(/\s*\+\d+$/, "")) || {};
+  if (c.gun && !/sure-fire/i.test(c.note || "") && !/rain lock/i.test(i.mod || "")) return "wet";
+  if (/(navigator|cartographer|calligrapher|painter|disguise|forgery|herbalism|poisoner)'?s?\b/i.test(n)) return "wet";
+  if (/\b(drum|fiddle|lute|hurdy-gurdy|squeezebox|pan flute|clothes|slops|coat|cloak|cape|costume|blanket|bedroll|hammock|tinderbox|torch(es)?|boots|hat|cap|hood|gloves|mittens|sweater|shirt|trousers|robes?|vestments|uniform|tent|dress)\b/i.test(n)) return "wet";
+  return "fine";
+}
+/* What gets used up (and so can be "used one" of): charges, rations, rounds, remedies, the Apothecary's
+   wares, and the plainly spent: torches, candles, oil, bombs and the like. A cutlass is not. */
+function consumable(i) {
+  if (i.chargesMax || i.ration || i.spare || i.letter || ammoKind(i.name)) return true;
+  const c = catalogMatch(i.bazaar || i.name);
+  if (c && (useEffect(c) || /apothecary/i.test(c.shop || "") || /thrown gear|games and smokes/i.test(c.section || ""))) return true;
+  return /\b(potions?|draughts?|tinctures?|tonics?|elixirs?|salves?|oil|torch(es)?|candles?|chalk|caltrops|ball bearings|slush pot|bombs?|flares?|soap|tobacco|cigars?|snuff|ink|paper|parchment|sealing wax|pitons?|rations?|antitoxin|powder|salts|drops|pills)\b/i.test(i.name);
+}
+/* ---------------- Containers: things kept inside other things ----------------
+   Everyone has a backpack of their own (the "Backpack" place) and needn't buy one. Any container
+   they own can hold things too (item.in = the container's id); what's inside goes where it goes.
+   Small containers (pouches, cases, tubes, boxes) fit in a backpack or a protective bag; big ones
+   never go inside anything, except that a protective bag can line a backpack. A number in a
+   container's Holds is a limit; none means no limit. Only so many protective bags (the Bazaar's
+   Containers note says how many) can be in use on a person at once; the ship's chest takes any. */
+const CONTAINER_RE = /\b(bags?|backpack|pack|sack|pouch(es)?|case|tube|chest|box|crate|barrel|cask|quiver|bandolier|basket|satchel|haversack|purse|trunk)\b/i;
+export function holdsOf(i) {
+  if (!i || i.holds) return null;   // quivers, bolt cases and shot bags keep their own rounds
+  const r = rowOf(i); if (r.holds) return r.holds;
+  const n = lc(String(i.name || "").replace(/^\(ruined\)\s*/, ""));
+  if (/oilskin bag/.test(n)) return { n: 4, kind: "big" };
+  if (/blackjack/.test(n)) return { n: 3, kind: "big" };
+  if (/spice case|component pouch/.test(n)) return { n: null, kind: "components" };
+  if (/coin purse|^purse$/.test(n)) return { n: null, kind: "valuables" };
+  if (/dispatch box/.test(n)) return { n: 30, kind: "papers" };
+  if (/scroll case|map case|map or scroll|brass tube|scroll tube/.test(n)) return { n: 10, kind: "papers" };
+  if (/wax-sealed bottle|sealed bottle/.test(n)) return { n: 1, kind: "papers" };
+  if (/vial case/.test(n)) return { n: 10, kind: "vials" };
+  if (/\bpouch\b/.test(n)) return { n: 20, kind: "small" };
+  if (/\b(backpack|pack|sack|haversack|satchel|basket|chest|crate|trunk|sea bag|kit bag)\b/.test(n)) return { n: null, kind: "any" };
+  return null;
+}
+export const isContainer = i => !!(i && (i.holds || holdsOf(i) || (i.cont && CONTAINER_RE.test(i.name || ""))));
+/* How well it keeps water out: "none", "resist" (rain and spray) or "proof" (going under too). */
+export function protOf(i) {
+  if (i.prot) return i.prot; const r = rowOf(i); if (r.prot) return r.prot;
+  const n = lc(i.name || "");
+  if (/blackjack|dispatch box|brass tube|wax-sealed|sealed bottle/.test(n)) return "proof";
+  if (/oilskin|scroll case|map case|map or scroll|shot bag|sea chest/.test(n)) return "resist";
+  return "none";
+}
+export const isProtBag = i => !!i && /oilskin bag|blackjack/i.test(i.name || "") || (!!i && protOf(i) !== "none" && (holdsOf(i) || {}).kind === "big");
+const smallCont = i => isContainer(i) && sizeOf(i) === "small";
+const bigCont = i => isContainer(i) && !smallCont(i);
+const personal = loc => !loc || loc === "carried" || loc === "backpack";
+const item = id => { const x = store.get("items/" + id); return x ? Object.assign({ id }, x) : null; };
+export const inside = c => store.all("items").filter(x => x.in && x.in === c.id);
+/* Everything inside it, and inside what's inside it. */
+export function contentsOf(c) { const out = []; const walk = k => { for (const x of inside(k)) { out.push(x); walk(x); } }; walk(c); return out; }
+const KIND_SAY = { big: "", small: "small things", papers: "papers, letters, maps and scrolls", vials: "vials and bottles of draughts", valuables: "valuables: gems, jewelry and coin", components: "small things: spices, herbs, powders and components" };
+function fitsKind(i, kind) {
+  const n = lc(i.name || "");
+  if (kind === "big" || kind === "any") return true;
+  if (kind === "small") return sizeOf(i) === "small";
+  if (kind === "papers") return !!i.letter || /\b(letters?|paper|parchment|maps?|scrolls?|charts?|sheets?|deeds?|orders|writs?|notes)\b/.test(n);
+  if (kind === "vials") return /potion|vial|draught|tincture|tonic|elixir|\boil\b|drops|venom|salts|philter|tears|poison|antitoxin|acid|holy water|perfume|extract/.test(n);
+  if (kind === "valuables") return !!i.coins || /\b(gems?|pearls?|rings?|necklace|jewel\w*|earrings?|pendant|chain|coral|ivory|gold|silver|coins?|trade bars?|brooch|pin|diamonds?|rub(y|ies)|emeralds?|sapphires?)\b/.test(n);
+  if (kind === "components") return sizeOf(i) === "small" && !isContainer(i);
+  return true;
+}
+/* How full it is: big things for a protective bag, everything for the rest. */
+function used(c, but) { const h = holdsOf(c) || {}; return sum(inside(c).filter(x => x.id !== but && (h.kind !== "big" || sizeOf(x) === "big")), x => +x.qty || 1); }
+const bagsBusy = (at, but) => itemsAt(at).filter(b => b.id !== but && isProtBag(b) && personal(b.loc) && !b.in && inside(b).length);
+function bagLimitOk(bag, loc) {
+  if (!personal(loc)) return true;
+  const busy = bagsBusy(bag.at, bag.id), lim = bagsInUse();
+  if (busy.length >= lim) { toast(`Only ${lim === 1 ? "one protective bag" : lim + " protective bags"} can be in use on you at a time. Empty or stow ${busy.map(shownName).join(", ")} first; spares can be carried empty, and the ship's chest takes any number.`); return false; }
+  return true;
+}
+/* Can this go inside that container? Says why not if it can't. */
+export function canPutIn(i, c) {
+  if (!c || c.id === i.id) return false;
+  if (c.at !== i.at) { toast("It can only go into a container of the same owner."); return false; }
+  if (contentsOf(i).some(x => x.id === c.id)) { toast(`${shownName(c)} is inside ${shownName(i)}.`); return false; }
+  if (isContainer(i)) {
+    if (bigCont(i) && !(isProtBag(i) && /\b(backpack|pack|haversack|satchel|sea bag)\b/i.test(c.name || ""))) { toast(`${shownName(i)} is too big to go inside anything. A protective bag can line a backpack; nothing else big goes in another.`); return false; }
+    if (smallCont(c)) { toast(`A small container can't hold another container.`); return false; }
+    if (c.in) { toast(`${shownName(c)} is already inside something, so it can't take a container too.`); return false; }
+    if (inside(i).some(isContainer)) { toast(`${shownName(i)} has a container inside it. Take that out first.`); return false; }
+  }
+  if (c.in && inside(i).length && isContainer(i)) return false;
+  const h = holdsOf(c) || { kind: "any", n: null };
+  if (!fitsKind(i, h.kind)) { toast(`${shownName(c)} only takes ${KIND_SAY[h.kind] || "certain things"}.`); return false; }
+  const add = h.kind === "big" ? (sizeOf(i) === "big" ? +i.qty || 1 : 0) : (+i.qty || 1);
+  if (h.n != null && add && used(c, i.id) + add > h.n) { toast(`${shownName(c)} holds ${h.n}${h.kind === "big" ? " big things" : ""}, and ${used(c, i.id)} ${used(c, i.id) === 1 ? "is" : "are"} in already.${h.kind === "big" ? " Small things don't count." : ""}`); return false; }
+  if (isProtBag(c) && !inside(c).length && personal(c.loc) && !bagLimitOk(c, c.loc)) return false;
+  return true;
+}
+/* Putting on clothes: one thing per slot (any number of accessories). Whatever already fills a slot it
+   needs comes off into the backpack. */
+const WEAR_SLOTS = ["head", "hands", "body", "outer", "over"];
+export function wearUpdate(i, u = {}) {
+  const mine = slotsOf(i).filter(x => x !== "accessory");
+  if (mine.length) for (const x of itemsAt(i.at)) if (x.id !== i.id && x.worn && isClothing(x) && slotsOf(x).some(sl => mine.includes(sl))) keptUpdate(x, "backpack", u);
+  return keptUpdate(i, "carried", u);
+}
+/* What someone's wearing: by slot, and their warmth (the warmest thing on Body or Outer; a warm hat and
+   gloves finish an outfit of cold-weather gear). */
+export function outfitOf(at) {
+  const worn = itemsAt(at).filter(i => i.worn && isClothing(i)), by = {};
+  for (const i of worn) for (const sl of slotsOf(i)) if (sl !== "accessory") by[sl] = i;
+  const w = i => i && !i.ruined ? warmthOf(i) : null, core = [w(by.body), w(by.outer)];
+  const level = core.includes("cold") ? "cold" : core.includes("warm") ? "warm" : "none";
+  const capped = !!(level === "cold" && by.head && by.hands && w(by.head) && w(by.hands));
+  return { by, level, full: capped, accessories: worn.filter(i => slotsOf(i).includes("accessory")) };
+}
+/* How warmly they're dressed, for the Weather table: "none", "warm", "cold", or "full" (cold-weather gear
+   with a warm hat and gloves). */
+export const dressOf = at => { const o = outfitOf(at); return o.level === "cold" && o.full ? "full" : o.level; };
+/* A character's weather penalty where they are now: to Sail checks, Acrobatics, Sleight of Hand,
+   Stealth and Dexterity saves. The Keeper can switch it off for someone (shelter, magic). */
+export function pcWeather(sid) {
+  const p = store.all("people").find(x => x.link && x.link.type === "pc" && x.link.id === sid); if (!p) return { pen: 0 };
+  const w = wxOf(p.place), dress = dressOf("pc:" + sid), off = !!(store.get("sheets/" + sid) || {}).wxOff;
+  return { pen: off ? 0 : dressPenalty(w.temp, dress), temp: w.temp, dress, pid: p.place, off };
+}
+/* Where a thing goes when nothing says otherwise: big containers are carried, the rest in the backpack. */
+export const homeLoc = i => bigCont(i) && !isProtBag(i) ? "carried" : "backpack";
+/* Can this be kept loose in that place? */
+function canKeep(i, loc) {
+  if (loc === "backpack" && bigCont(i) && !isProtBag(i)) { toast(`${shownName(i)} won't go in a backpack. Carry it, or stow it.`); return false; }
+  if (isProtBag(i) && inside(i).length && !personal(i.loc) && personal(loc) && !bagLimitOk(i, loc)) return false;
+  return true;
+}
+/* Moving an item to a place (out of any container), with whatever is inside it. "Carried" is worn. */
+function keptUpdate(i, loc, u) {
+  const P = "items/" + i.id + "/";
+  u[P + "loc"] = loc; if (i.in) u[P + "in"] = null;
+  if (i.at && i.at.startsWith("pc:")) u[P + "worn"] = loc === "carried";
+  for (const x of contentsOf(i)) { u["items/" + x.id + "/loc"] = loc; if (x.worn) u["items/" + x.id + "/worn"] = false; }
+  return u;
+}
+/* Putting an item into a container: it goes where the container is. */
+function putInUpdate(i, c, u) {
+  const P = "items/" + i.id + "/";
+  u[P + "in"] = c.id; u[P + "loc"] = c.loc || "backpack"; if (i.worn) u[P + "worn"] = false;
+  for (const x of contentsOf(i)) u["items/" + x.id + "/loc"] = c.loc || "backpack";
+  return u;
+}
+/* Handing things over: what's inside a container goes with it; anything taken out of a container
+   that stays behind lands loose in the new owner's pack. */
+export function withContents(list) { const seen = new Set(list.map(i => i.id)), out = list.slice(); for (const i of list) for (const x of contentsOf(i)) if (!seen.has(x.id)) { seen.add(x.id); out.push(x); } return out; }
+function handOver(list, to, u) {
+  const all = withContents(list), ids = new Set(all.map(i => i.id)), pc = to.startsWith("pc:");
+  for (const i of all) {
+    const P = "items/" + i.id + "/"; u[P + "at"] = to;
+    const top = !i.in || !ids.has(i.in);
+    if (top) { if (i.in) u[P + "in"] = null; u[P + "worn"] = false; u[P + "loc"] = pc ? homeLoc(i) : null; }
+  }
+  for (const i of all) if (i.in && ids.has(i.in)) { let c = all.find(x => x.id === i.in); while (c && c.in && ids.has(c.in)) c = all.find(x => x.id === c.in); u["items/" + i.id + "/loc"] = c ? (u["items/" + c.id + "/loc"] ?? c.loc) : null; }
+  return all;
+}
+/* The Stowed place: the ship's chest aboard, the inn chest ashore. It goes where its owner goes. */
+export function stowedName(at) {
+  if (!String(at || "").startsWith("pc:")) return "Stowed";
+  const p = store.all("people").find(x => x.link && x.link.type === "pc" && x.link.id === at.slice(3)), pl = p && place(p.place);
+  return pl && pl.kind === "ship" && !p.ash ? "The ship's chest" : "The inn chest";
+}
+export const locName = (loc, at) => loc === "stowed" ? stowedName(at) : LOC_NAME[loc] || loc;
 function invPage(at, el) {
   const [t, id] = at.split(":");
+  if ((t === "foe" || t === "enc") && !isKeeper()) { el.innerHTML = `<div class="card"><p class="note">Nothing here.</p></div>`; return; }
   if (t === "pile") { const p = store.get("piles/" + id); if (!p || (!p.revealed && !isKeeper())) { el.innerHTML = `<div class="card"><p class="note">Nothing here.</p></div>`; return; } }
   const pid = purseId(at), pr = purse(pid || "x"), items = itemsAt(at);
   const view = pr.view || "coins";
   const coinsHtml = C.denominations().slice().reverse().map(d => `<span class="chip">${esc(d.id)}: <b>${fmt(pr.coins && pr.coins[d.id] || 0)}</b></span>`).join("");
   const isPc = t === "pc", pile = t === "pile" ? store.get("piles/" + id) : null;
+  const conts = items.filter(isContainer).filter(c => !c.holds);
+  /* Kept: the places a character keeps things, then any container of theirs that could take it. */
+  const keptSel = i => {
+    const here = i.in ? "in:" + i.in : (i.loc || homeLoc(i)), bad = new Set([i.id, ...contentsOf(i).map(x => x.id)]);
+    const opts = (isPc ? LOCS.map(l => [l, locName(l, at)]) : [["", "Loose"]]).concat(conts.filter(c => !bad.has(c.id)).map(c => ["in:" + c.id, "In " + shownName(c)]));
+    if (!isPc && !conts.some(c => !bad.has(c.id)) && !i.in) return "";
+    return `<select data-loc="${esc(i.id)}">${opts.map(([v, n]) => `<option value="${esc(v)}" ${here === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+  };
   const row = i => {
-    const flags = [i.worn ? "worn" : "", i.important ? "Important" : "", i.magic ? "magic" : "", i.attune ? "attuned" : "", i.unid && !isKeeper() ? "" : (i.unid ? "unidentified" : "")].filter(Boolean).map(f => `<span class="chip">${f}</span>`).join("");
+    const flags = [i.worn ? "worn" : "", i.important ? "Important" : "", i.magic ? "magic" : "", i.attune ? "attuned" : "", i.unid && !isKeeper() ? "" : (i.unid ? "unidentified" : "")].filter(Boolean).map(f => `<span class="chip">${f}</span>`).join("")
+      + (i.wet ? ` <span class="chip dis">wet</span>` : "") + (i.ruined ? "" : ` <span class="chip soak soak-${soakOf(i)}" title="What a soaking does to it">${SOAK_NAME[soakOf(i)]}</span>`);
     const nm = i.unid && !isKeeper() ? i.unid : i.name;
     const ready = i.holds ? ` <span class="chip good">${(i.holds === "gun" || i.holds === "ball") ? (bagLoad(i) === "shot" ? "scattershot, " : bagLoad(i) ? "balls, " : "empty, ") : ""}ready ${i.ready || 0}/${i.cap || 20}</span> <button class="sm" data-refill="${esc(i.id)}">Refill</button>` : "";
     const charges = i.chargesMax ? ` <span class="tracker"><button class="sm" data-ch="-1" data-i="${esc(i.id)}">-</button>${i.charges ?? i.chargesMax}/${i.chargesMax}<button class="sm" data-ch="1" data-i="${esc(i.id)}">+</button></span>` : "";
     const kept = isKeeper() && i.unid ? ` <button class="sm" data-ident="${esc(i.id)}" title="Reveal what it truly is">Identify</button>${i.idNotes ? `<div class="mini"><i>Once identified:</i> ${esc(i.idNotes)}</div>` : ""}` : "";
-    const skin = /waterskin/i.test(i.name) ? ` <span class="chip${+i.water ? " good" : ""}">${+i.water ? "full" : "empty"}</span>${+i.water ? "" : ` <button class="sm" data-fill="${esc(i.id)}">Fill</button>`}` : "";
-    const packed = i.ration ? ` <span class="chip">eaten first where there's no larder</span>` : "";
+    const full = skinsFull(i), skin = /waterskin/i.test(i.name) ? ` <span class="chip${full ? " good" : ""}">${(+i.qty || 1) > 1 ? `${full} of ${+i.qty} full` : full ? "full" : "empty"}</span>${full < (+i.qty || 1) ? ` <button class="sm" data-fill="${esc(i.id)}">Fill</button>` : ""}` : "";
+    const coinsItem = i.coins ? ` <span class="chip good">${C.shells(i.coins)}</span>${pid ? ` <button class="sm" data-pour="${esc(i.id)}" title="Into the purse">Pour into the purse</button>` : ""}` : "";
+    const packed = i.ration ? ` <span class="chip${i.spoiled ? " dis" : ""}">${i.spoiled ? `spoiled (${esc(i.spoiled)})` : "eaten first where there's no larder"}</span>` : "";
     const wk = isPc ? wearKind(i) : null;
     const wearBtn = wk ? ` <button class="sm${i.worn ? "" : " primary-sm"}" data-wear="${esc(i.id)}">${i.worn ? (wk === "wield" ? "Put away" : "Take off") : (wk === "wield" ? "Wield" : "Wear")}</button>` : "";
-    return `<tr><td><input type="checkbox" class="pick" value="${esc(i.id)}"> ${esc(nm)}${i.unid && isKeeper() ? ` <span class="mini">(shown as "${esc(i.unid)}")</span>` : ""} ${flags}${ready}${charges}${skin}${packed}${wearBtn} <button class="sm" data-edit="${esc(i.id)}" title="Edit this item">Edit</button>${kept}${i.notes ? `<div class="mini">${esc(i.notes)}</div>` : ""}</td>
-      <td>${fmt(i.qty || 1)}</td><td>${isPc ? `<select data-loc="${esc(i.id)}">${LOCS.map(l => `<option ${i.loc === l ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}</td></tr>`;
+    const depth = (() => { let d = 0, k = i; while (k && k.in && d < 3) { k = items.find(x => x.id === k.in); d++; } return d; })();
+    const inner = isContainer(i) && !i.holds ? (() => { const h = holdsOf(i) || {}, n = used(i); return ` <span class="chip">${h.n != null ? `${n} of ${h.n}${h.kind === "big" ? " big" : ""}` : `${inside(i).length} inside`}</span>${protOf(i) !== "none" ? ` <span class="chip good">${protOf(i) === "proof" ? "waterproof" : "water-resistant"}</span>` : ""}`; })() : "";
+    return `<tr class="${depth ? "nest nest" + depth : ""}"><td><input type="checkbox" class="pick" value="${esc(i.id)}"> ${esc(nm)}${inner}${i.unid && isKeeper() ? ` <span class="mini">(shown as "${esc(i.unid)}")</span>` : ""} ${flags}${coinsItem}${ready}${charges}${skin}${packed}${wearBtn} <button class="sm" data-edit="${esc(i.id)}" title="Edit this item">Edit</button>${kept}${i.notes ? `<div class="mini">${esc(i.notes)}</div>` : ""}</td>
+      <td>${fmt(i.qty || 1)}</td><td>${keptSel(i)}</td></tr>`;
   };
-  el.innerHTML = `<div class="card"><div class="titlerow"><h2>${esc(cap1(ownerName(at)))}</h2>${isPc ? `<a class="sm" href="#/sheet/${esc(id)}">&larr; ${esc(ownerName(at))}'s sheet</a>` : ""}${pile ? `<label class="inline">${isKeeper() ? `<input type="checkbox" id="reveal" ${pile.revealed ? "checked" : ""}> Revealed` : ""}</label>` : ""}</div>
+  /* Wearing: a dropdown per slot with everything they own that fits it, and their accessories. */
+  const wearingHtml = () => {
+    const o = outfitOf(at), clothes = items.filter(i => isClothing(i) && !i.holds);
+    if (!clothes.length) return "";
+    const NAME = { head: "Head", hands: "Hands", body: "Body", outer: "Outer", over: "Over (rain)" };
+    const sel = sl => { const fits = clothes.filter(i => slotsOf(i).includes(sl)); if (!fits.length && !o.by[sl]) return ""; return `<label>${NAME[sl]}</label><select data-slot="${sl}"><option value="">nothing</option>${fits.map(i => `<option value="${esc(i.id)}" ${o.by[sl] && o.by[sl].id === i.id ? "selected" : ""}>${esc(shownName(i))}${slotsOf(i).length > 1 ? " (" + slotsOf(i).join(", ") + ")" : ""}${i.ruined ? " (ruined)" : warmthOf(i) ? " (" + (warmthOf(i) === "cold" ? "cold-weather" : "warm") + ")" : ""}</option>`).join("")}</select>`; };
+    const acc = clothes.filter(i => slotsOf(i).includes("accessory"));
+    const warm = o.level === "cold" ? (o.full ? "cold-weather gear, with a warm hat and gloves" : "cold-weather gear") : o.level === "warm" ? "warm" : "nothing warm";
+    return `<div class="block wearing"><div class="titlerow"><h3>Wearing</h3><span class="tag">${esc(warm)}</span></div><div class="wgrid">${WEAR_SLOTS.map(sel).join("")}</div>${acc.length ? `<div class="choices">${acc.map(i => `<label class="inline"><input type="checkbox" data-acc="${esc(i.id)}" ${i.worn ? "checked" : ""}> ${esc(shownName(i))}</label>`).join("")}</div>` : ""}</div>`;
+  };
+  /* The list, by where things are kept, each container followed by what's inside it. */
+  const grouped = () => {
+    const tree = list => list.flatMap(i => [row(i), ...tree(items.filter(x => x.in === i.id))]);
+    const loose = items.filter(i => !i.in || !items.some(x => x.id === i.in));
+    if (!isPc) return tree(loose).join("");
+    return LOCS.map(l => { const top = loose.filter(i => (i.loc || homeLoc(i)) === l); return top.length ? `<tr class="grp"><td colspan="3">${esc(locName(l, at))}</td></tr>` + tree(top).join("") : ""; }).join("")
+      + tree(loose.filter(i => !LOCS.includes(i.loc || homeLoc(i)))).join("");
+  };
+  el.innerHTML = `<div class="card"><div class="titlerow"><h2>${esc(cap1(ownerName(at)))}</h2><a class="sm" href="#/inv">&larr; All Inventories</a>${isPc ? `<a class="sm" href="#/sheet/${esc(id)}">&larr; ${esc(ownerName(at))}'s sheet</a>` : ""}${pile ? `<label class="inline">${isKeeper() ? `<input type="checkbox" id="reveal" ${pile.revealed ? "checked" : ""}> Revealed` : ""}</label>` : ""}</div>
     ${pid ? `<div class="block"><div class="titlerow"><h3>Purse: ${C.shells(C.total(pr.coins))}</h3><label class="inline"><input type="checkbox" id="viewCoins" ${view === "coins" ? "checked" : ""}> Show coins</label></div>
       ${view === "coins" ? `<div>${coinsHtml}</div>` : ""}
-      <div class="row" style="margin-top:6px"><button class="sm" id="coinIn">Add coin</button><button class="sm" id="coinPay">Pay</button><button class="sm" id="coinGive">Give coin</button>${isPc ? "" : `<button class="sm" id="coinSplit">Split</button>`}</div></div>` : ""}
+      <div class="row" style="margin-top:6px"><button class="sm" id="coinIn">Add coin</button><button class="sm" id="coinPay">Pay</button><button class="sm" id="coinGive">Give coin</button><button class="sm" id="coinBag" title="Coin as a thing you can drop, hide or put in a coin purse">Bag some coin</button>${isPc ? "" : `<button class="sm" id="coinSplit">Split</button>`}</div></div>` : ""}
+    ${isPc ? wearingHtml() : ""}
     <h3 class="sub3">Items</h3>
-    <div class="tablewrap"><table class="items"><thead><tr><th>Item</th><th>Qty</th><th>${isPc ? "Kept" : ""}</th></tr></thead><tbody>${items.map(row).join("") || `<tr class="empty"><td colspan="3">Nothing here.</td></tr>`}</tbody></table></div>
-    <div class="row"><button id="buy">Buy</button><button id="add">Add</button><button id="sell">Sell picked</button><button id="give">Give picked</button><button id="use">Use one</button><button id="drop" class="danger">Drop picked</button><button id="mark">Mark picked...</button>${isPc ? `<button id="drawRat" title="Pack rations and fill waterskins from a ship's or storehouse's stores">Draw rations...</button>` : ""}${t !== "pile" && (!CATALOG || items.some(i => gunOf(i))) ? `<button id="gunsmith">Gunsmith...</button>` : ""}${t !== "pile" ? `<button id="addAmmo">Add ammo</button>` : `<button id="take">Take picked</button>`}</div>
+    ${isKeeper() && isPc ? `<div class="row"><button class="sm danger" id="lostPack" title="Everything in their backpack goes to a hidden loot pile">Lost their pack...</button></div>` : ""}
+    ${isKeeper() && pile ? `<div class="row"><button class="sm" id="pileCoins">Add coins</button><button class="sm danger" id="scatter">Scatter the pile...</button></div>` : ""}
+    <div class="row"><button id="buy">Buy</button><button id="add">Add</button><button id="sell">Sell picked</button><button id="give">Give picked</button><button id="use">Use one</button><button id="drop" class="danger">Drop picked</button><button id="mark">Mark picked...</button><button id="split">Split picked</button><button id="soakOne" title="This got wet">Waterlog picked</button>${isPc ? `<button id="letter">Add a letter</button>` : ""}${isPc ? `<button id="drawRat" title="Pack rations and fill waterskins from a ship's or storehouse's stores">Draw rations...</button>` : ""}${isPc && items.some(i => i.ration === "food" && i.src) ? `<button id="retRat" title="Put packed rations back into the stores where they are">Return rations...</button>` : ""}${t !== "pile" && (!CATALOG || items.some(i => gunOf(i))) ? `<button id="gunsmith">Gunsmith...</button>` : ""}${t !== "pile" ? `<button id="addAmmo">Add ammo</button>` : `<button id="take">Take picked</button>`}</div>
+    <div class="tablewrap"><table class="items"><thead><tr><th>Item</th><th>Qty</th><th>${isPc ? "Kept" : ""}</th></tr></thead><tbody>${grouped() || `<tr class="empty"><td colspan="3">Nothing here.</td></tr>`}</tbody></table></div>
     <h3 class="sub3">Log</h3>${renderLog(entries(pid ? { purse: pid } : { text: ownerName(at) }), { max: 30 })}</div>`;
   const picked = () => [...el.querySelectorAll(".pick:checked")].map(c => Object.assign(store.get("items/" + c.value), { id: c.value }));
-  el.querySelectorAll("[data-loc]").forEach(s => s.onchange = () => store.commit({ ["items/" + s.dataset.loc + "/loc"]: s.value }, { label: "moving an item" }));
+  /* A container goes with what's inside it: say so first, so things can be taken out. */
+  const withInside = (ps, verb, go2) => { const all = withContents(ps); if (all.length === ps.length) return go2(all); const extra = all.filter(x => !ps.some(p => p.id === x.id)); confirmBox("What's Inside Goes Too", `${extra.map(shownName).join(", ")} ${extra.length === 1 ? "is" : "are"} inside, and will be ${verb} along with ${ps.length === 1 ? "it" : "them"}. Take anything out first if it should stay.`, "Go on", () => go2(all)); };
+  el.querySelectorAll("[data-slot]").forEach(sel => sel.onchange = () => {
+    const cur = outfitOf(at).by[sel.dataset.slot];
+    if (!sel.value) return cur && store.commit(keptUpdate(cur, "backpack", {}), { label: "taking off " + cur.name });
+    const i = item(sel.value); store.commit(wearUpdate(i, {}), { label: "putting on " + i.name });
+  });
+  el.querySelectorAll("[data-acc]").forEach(c => c.onchange = () => { const i = item(c.dataset.acc); store.commit(c.checked ? keptUpdate(i, "carried", {}) : keptUpdate(i, "backpack", {}), { label: (c.checked ? "putting on " : "taking off ") + i.name }); });
+  el.querySelectorAll("[data-loc]").forEach(sel => sel.onchange = () => {
+    const i = item(sel.dataset.loc), v = sel.value, back = () => { sel.value = i.in ? "in:" + i.in : (i.loc || homeLoc(i)); };
+    if (v.startsWith("in:")) { const c = item(v.slice(3)); if (!canPutIn(i, c)) return back(); return store.commit(putInUpdate(i, c, {}), { label: "putting " + i.name + " in " + c.name }); }
+    if (!isPc) return store.commit({ ["items/" + i.id + "/in"]: null }, { label: "taking out " + i.name });
+    if (!canKeep(i, v)) return back();
+    store.commit(keptUpdate(i, v, {}), { label: v === "carried" ? "putting on " + i.name : "moving " + i.name });
+  });
   el.querySelectorAll("[data-ch]").forEach(b => b.onclick = () => { const i = store.get("items/" + b.dataset.i); store.commit({ ["items/" + b.dataset.i + "/charges"]: Math.max(0, Math.min(i.chargesMax, (i.charges ?? i.chargesMax) + +b.dataset.ch)) }, { label: "a charge" }); });
   el.querySelectorAll("[data-ident]").forEach(b => b.onclick = () => identify([store.get("items/" + b.dataset.ident)].map((x, k) => Object.assign({ id: b.dataset.ident }, x))));
   el.querySelectorAll("[data-fill]").forEach(b => b.onclick = () => fillDialog(at, b.dataset.fill));
   if ($("drawRat")) $("drawRat").onclick = () => drawDialog(at);
-  el.querySelectorAll("[data-wear]").forEach(b => b.onclick = () => { const i = store.get("items/" + b.dataset.wear) || {}; store.commit({ ["items/" + b.dataset.wear + "/worn"]: !i.worn }, { label: i.worn ? "taking off " + i.name : "putting on " + i.name }); });
+  if ($("retRat")) $("retRat").onclick = () => {
+    const me = store.all("people").find(x => x.link && x.link.type === "pc" && x.link.id === id), pl = me && place(me.place);
+    if (!pl || !store.get("holds/" + pl.id) || (pl.kind === "ship" && me.ash)) return toast("There are no stores here to put them back into.");
+    const st = items.filter(i => i.ration === "food" && i.src);
+    ask(`<h2>Back to the Stores</h2><p class="sub">Into the hold of ${esc(pl.name)}, at the Keep Die they've reached.</p><div class="grid">${st.map(i => `<label>${esc(shownName(i))}${i.keep ? ` <span class="mini">(${esc(i.keep)})</span>` : ""}</label><input type="number" name="r-${esc(i.id)}" min="0" max="${+i.qty || 1}" value="${+i.qty || 1}">`).join("")}</div>`, async fd => {
+      const parts = [], u = {};
+      for (const i of st) { const n = Math.max(0, Math.min(+i.qty || 1, parseInt(fd.get("r-" + i.id)) || 0)); if (!n) continue; parts.push({ src: i.src, rations: n, die: i.keep || null, days: i.days || null, spoiled: !!i.spoiled }); u["items/" + i.id + ((+i.qty || 1) > n ? "/qty" : "")] = (+i.qty || 1) > n ? (+i.qty || 1) - n : null; }
+      if (!parts.length) return;
+      const L = await import("./larder.js"); const back = await L.returnRations(pl.id, parts, ownerName(at));
+      if (back) await store.commit(u, { label: "rations back to the stores" });
+    }, "Put them back");
+  };
+  el.querySelectorAll("[data-wear]").forEach(b => b.onclick = () => { const i = Object.assign({ id: b.dataset.wear }, store.get("items/" + b.dataset.wear) || {}); store.commit(i.worn ? keptUpdate(i, bigCont(i) && !isProtBag(i) ? "stowed" : "backpack", {}) : isClothing(i) ? wearUpdate(i, {}) : keptUpdate(i, "carried", {}), { label: i.worn ? "taking off " + i.name : "putting on " + i.name }); });
   el.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editItemDialog(Object.assign({ id: b.dataset.edit }, store.get("items/" + b.dataset.edit))));
   el.querySelectorAll("[data-refill]").forEach(b => b.onclick = () => refill(at, b.dataset.refill));
   if ($("reveal")) $("reveal").onchange = () => store.commit({ ["piles/" + id + "/revealed"]: $("reveal").checked }, { label: "revealing loot", log: $("reveal").checked ? { kind: "pile", text: say("inv.pileOpen", { pile: pile.name }), place: pile.place } : null });
+  el.querySelectorAll("[data-pour]").forEach(b => b.onclick = () => { const i = item(b.dataset.pour); store.commit({ ["items/" + i.id]: null, ["purses/" + pid + "/coins"]: C.add(purse(pid).coins, C.standard(i.coins)) }, { label: "pouring out coin", log: { kind: "coin", purse: pid, text: `${cap1(ownerName(at))} pours ${C.shells(i.coins)} into ${purseName(pid)}.` } }); });
+  if ($("coinBag")) $("coinBag").onclick = () => ask(`<h2>Bag Some Coin</h2><p class="sub">Coin taken out of the purse as a thing of its own: to drop, hide, hand over, or keep in a coin purse.</p><div class="grid"><label>Amount (SH)</label><input type="number" name="a" min="1" required></div>`, async fd => {
+    const a = +fd.get("a"), r = C.pay(purse(pid).coins, a); if (!r.ok) return toast(`Not enough coin: ${C.shells(r.short)} short.`);
+    await store.commit({ ["purses/" + pid + "/coins"]: r.after, ["items/" + uid("i")]: { name: "Coins", coins: a, qty: 1, at, loc: isPc ? "carried" : null, size: "small", soak: "fine", notes: "" } }, { label: "bagging coin", log: { kind: "coin", purse: pid, text: `${cap1(ownerName(at))} takes ${C.shells(a)} out as loose coin.` } });
+  }, "Take it out");
+  if ($("pileCoins")) $("pileCoins").onclick = () => ask(`<h2>Coins in the Pile</h2><div class="grid"><label>Amount (SH)</label><input type="number" name="a" min="1" required></div>`, async fd => {
+    await store.commit({ ["items/" + uid("i")]: { name: "Coins", coins: +fd.get("a"), qty: 1, at, size: "small", soak: "fine", notes: "" } }, { label: "coins for the loot" });
+  }, "Add");
+  if ($("scatter")) $("scatter").onclick = () => ask(`<h2>Scatter ${esc(pile.name)}?</h2><p class="sub">The pile is gone. What was in it (${items.length} thing${items.length === 1 ? "" : "s"})...</p><div class="grid"><label>Goes to</label><select name="to"><option value="">nowhere: it's lost</option>${holders().filter(([k]) => k !== at).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("")}</select></div>`, async fd => {
+    const to = fd.get("to"), u = { ["piles/" + id]: null };
+    if (to) handOver(items.filter(i => !i.in), to, u); else for (const i of items) u["items/" + i.id] = null;
+    await store.commit(u, { label: "scattering " + pile.name, log: { kind: "pile", keeperOnly: true, text: `The loot pile ${pile.name} is scattered${to ? ", what was in it to " + ownerName(to) : ""}.` } });
+    go("inv");
+  }, "Scatter it");
+  if ($("lostPack")) $("lostPack").onclick = () => {
+    const top = items.filter(i => !i.in && (i.loc || homeLoc(i)) === "backpack"), all = withContents(top);
+    if (!all.length) return toast("Their backpack is empty.");
+    const me = store.all("people").find(x => x.link && x.link.type === "pc" && x.link.id === id);
+    confirmTwice("Lost Their Pack?", `${all.map(shownName).join(", ")}: all of it goes to a hidden loot pile, for whoever finds it.`, "It's lost", async () => {
+      const pl = uid("l"), u = { ["piles/" + pl]: { name: `${ownerName(at)}'s lost pack`, place: me ? me.place : null, revealed: false } };
+      handOver(top, "pile:" + pl, u);
+      await store.commit(u, { label: "a lost pack", log: { kind: "item", text: `${cap1(ownerName(at))} has lost their pack.` } });
+    });
+  };
   if (pid) {
     $("viewCoins").onchange = () => store.commit({ ["purses/" + pid + "/view"]: $("viewCoins").checked ? "coins" : "total" }, { undo: false });
     $("coinIn").onclick = () => coinDialog("Add Coin", c => addCoins(pid, c, "added"));
@@ -295,12 +690,15 @@ function invPage(at, el) {
   }
   $("buy").onclick = () => buyDialog(at);
   $("add").onclick = () => addDialog(at);
-  $("sell").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what's being sold."); sellDialog(at, ps); };
-  $("give").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what's being given."); giveDialog(at, ps); };
-  $("drop").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what's being dropped."); const go2 = () => store.commit(Object.fromEntries(ps.map(i => ["items/" + i.id, null])), { label: "dropping " + ps.map(i => i.name).join(", "), log: { kind: "drop", keeperOnly: hiddenAt(at) || undefined, text: say("inv.dropped", { who: cap1(ownerName(at)), items: ps.map(shownName).join(", ") }) } }); if (ps.some(i => i.important)) confirmTwice("Drop Something Important?", ps.filter(i => i.important).map(i => i.name).join(", ") + " is marked Important.", "Drop it", go2); else go2(); };
+  $("sell").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what's being sold."); withInside(ps, "sold", all => sellDialog(at, all)); };
+  $("give").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what's being given."); withInside(ps, "given", () => giveDialog(at, ps)); };
+  $("drop").onclick = () => { const ps0 = picked(); if (!ps0.length) return toast("Tick what's being dropped."); withInside(ps0, "dropped", ps => dropNow(ps)); };
+  const dropNow = ps => { if (!ps.length) return toast("Tick what's being dropped."); const go2 = () => store.commit(Object.fromEntries(ps.map(i => ["items/" + i.id, null])), { label: "dropping " + ps.map(i => i.name).join(", "), log: { kind: "drop", keeperOnly: hiddenAt(at) || undefined, text: say("inv.dropped", { who: cap1(ownerName(at)), items: ps.map(shownName).join(", ") }) } }); if (ps.some(i => i.important)) confirmTwice("Drop Something Important?", ps.filter(i => i.important).map(i => i.name).join(", ") + " is marked Important.", "Drop it", go2); else go2(); };
   /* Use one: a charge if it has charges, otherwise one of them (the last one is gone). */
   $("use").onclick = () => {
     const ps = picked(); if (!ps.length) return toast("Tick what's being used.");
+    const keep = ps.filter(i => !consumable(i)); if (keep.length) return toast(`${keep.map(shownName).join(", ")} ${keep.length === 1 ? "isn't" : "aren't"} used up. Drop, give or sell ${keep.length === 1 ? "it" : "them"} instead.`);
+    const wet = ps.filter(i => i.wet || i.ruined); if (wet.length) return toast(`${wet.map(shownName).join(", ")} ${wet.length === 1 ? "is" : "are"} ${wet.some(i => i.ruined) ? "ruined" : "wet, and can't be used until dry"}.`);
     const u = {}, used = [], dry = [];
     for (const i of ps) {
       if (i.chargesMax) { const c = i.charges ?? i.chargesMax; if (c <= 0) { dry.push(shownName(i)); continue; } u["items/" + i.id + "/charges"] = c - 1; }
@@ -325,6 +723,12 @@ function invPage(at, el) {
     store.commit(u, { label: "using " + used.join(", "), log: { kind: "item", keeperOnly: hiddenAt(at) || undefined, text: say("inv.used", { who: cap1(ownerName(at)), item: used.join(", ") }) } });
   };
   $("mark").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what to mark."); markDialog(ps); };
+  $("split").onclick = () => { const ps = picked(); if (ps.length !== 1) return toast("Tick the one stack to split."); splitStack(ps[0], isPc); };
+  $("soakOne").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what got wet."); ask(`<h2>Waterlog Them?</h2><p class="sub">${esc(ps.map(shownName).join(", "))}</p><div class="grid"><label>How wet</label><select name="lv"><option value="spray">Rain and spray: wet until dry</option><option value="heavy">Heavy rain: what would be ruined is</option><option value="under">Went under: soaked through</option></select></div>`, fd => soakItems(ps, SOAK_WHY[fd.get("lv")] || "waterlogged", {}, fd.get("lv") || "under"), "Waterlog"); };
+  if ($("letter")) $("letter").onclick = () => ask(`<h2>A Letter</h2><div class="grid"><label>Letter:</label><input type="text" name="w" placeholder="from Morvaine, to the harbormaster..." required><label>What it says</label><textarea name="n" rows="3" placeholder="optional"></textarea></div><p class="note">Small, and ruined by a soaking unless it's kept dry.</p>`, async fd => {
+    const name = "Letter: " + String(fd.get("w")).trim();
+    await store.commit({ ["items/" + uid("i")]: { name, qty: 1, at, loc: "backpack", letter: true, size: "small", soak: "ruined", notes: String(fd.get("n") || "").trim() } }, { label: "a letter", log: { kind: "item", text: say("inv.added", { item: name, who: ownerName(at) }) } });
+  }, "Add it");
   if ($("gunsmith")) $("gunsmith").onclick = () => { const ps = picked(); if (ps.length !== 1) return toast("Tick the one gun to take to the gunsmith."); gunsmithDialog(at, ps[0]); };
   if ($("addAmmo")) $("addAmmo").onclick = () => ask(`<h2>Add Ammunition</h2><div class="grid"><label>Kind</label><select name="k"><option value="arrow">Arrows</option><option value="bolt">Crossbow bolts</option><option value="ball">Balls and powder</option><option value="shot">Scattershot and powder</option><option value="needle">Blowgun needles</option><option value="sling">Sling bullets</option></select><label>How many</label><input type="number" name="n" min="1" value="20"></div>`, fd => addAmmo(at, fd.get("k"), Math.max(1, +fd.get("n"))), "Add");
   if ($("take")) $("take").onclick = () => { const ps = picked(); if (!ps.length) return toast("Tick what's being taken."); takeDialog(at, ps); };
@@ -375,10 +779,10 @@ function splitDialog(from) {
 
 /* ---------------- Item dialogs ---------------- */
 function buyDialog(at) {
-  const cat = CATALOG || [];
+  const cat = (CATALOG || []).filter(c => !c.single);   // ammunition is sold by the pack; single rounds are only found
   const pid = at.startsWith("pc:") ? "pc-" + at.slice(3) : purseId(at) || "party";
   ask(`<h2>Buy</h2><div class="grid"><label>Pays</label><select name="purse">${allPurses().map(([k, n]) => `<option value="${esc(k)}" ${k === pid ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
-    <label>Item</label><input type="text" name="q" list="bazaarList" placeholder="search the Bazaar" required autocomplete="off"><datalist id="bazaarList">${cat.map(c => `<option value="${esc(c.name)}">${esc(c.shop)}: ${C.shells(c.price)}</option>`).join("")}</datalist>
+    <label>Item</label><span><input type="text" name="q" list="bazaarList" placeholder="search the Bazaar" required autocomplete="off"><span class="mini"><a href="#" id="pickCat">Look through the Bazaar</a> &middot; ammunition is sold by the pack</span></span><datalist id="bazaarList">${cat.map(c => `<option value="${esc(c.name)}">${esc(c.shop)}: ${C.shells(c.price)}</option>`).join("")}</datalist>
     <label>How many</label><input type="number" name="n" min="1" value="1"><label>Price paid (SH)</label><input type="number" name="p" min="0" style="min-width:9em" title="the market price once an item is picked; change it if they paid otherwise"></div><p class="note" id="mkt"></p>`, async fd => {
     const name = String(fd.get("q")).trim(), n = Math.max(1, +fd.get("n") || 1), c = cat.find(x => x.name.toLowerCase() === name.toLowerCase());
     const paid = fd.get("p") === "" ? (c ? c.price * n : 0) : +fd.get("p");
@@ -389,12 +793,13 @@ function buyDialog(at) {
   // The price box shows the market price for the count, until someone types their own
   const fill = () => { const c = cat.find(x => x.name.toLowerCase() === q.value.trim().toLowerCase()); mk.textContent = c ? `Market price: ${C.shells(c.price)} each (${c.shop}, ${c.section}). Change the price if they paid otherwise.` : ""; if (!p.dataset.touched) p.value = c ? c.price * Math.max(1, +nIn.value || 1) : ""; };
   if (q) { q.oninput = fill; q.onchange = fill; nIn.oninput = fill; p.oninput = () => { p.dataset.touched = "1"; }; }
+  const pk = pop && pop.querySelector("#pickCat"); if (pk) pk.onclick = ev => { ev.preventDefault(); catalogPicker(c => { q.value = c.name; fill(); }); };
 }
 export async function receive(at, name, n, c, paid) {
   const u = {}, kind = ammoKind(name), cont = CONTAINERS.find(x => x.re.test(name));
   if (kind) { const count = packCount(name) * n; const left = stowAmmo(at, kind, count, u); if (left) spareInto(at, kind, left, u); await store.commit(u, { label: "buying " + name }); return; }
   const id = uid("i"), f = await itemFacts(name) || {};
-  u["items/" + id] = { name, qty: n, at, loc: "carried", bazaar: c ? c.name : null, paid: paid || 0, holds: cont ? cont.holds : null, cap: cont ? capOf(name, cont) : null, ready: 0, arms: !!(c && c.arms), notes: f.notes || "", chargesMax: f.charges || null, charges: f.charges || null };
+  u["items/" + id] = { name, qty: n, at, loc: homeLoc({ name, holds: cont ? cont.holds : null }), water: /waterskin/i.test(name) ? 0 : null, bazaar: c ? c.name : null, paid: paid || 0, holds: cont ? cont.holds : null, cap: cont ? capOf(name, cont) : null, ready: 0, arms: !!(c && c.arms), notes: f.notes || "", chargesMax: f.charges || null, charges: f.charges || null };
   await store.commit(u, { label: "buying " + name });
 }
 function spareInto(at, kind, n, u) {
@@ -441,13 +846,47 @@ export async function fireOne(at, kind) {
   await store.commit({ ["items/" + c.id + "/ready"]: c.ready - 1 }, { label: "firing" });
   return true;
 }
+/* The fields for adding or editing an item, the same in both, in the order the Keeper thinks in:
+   the real name and its real notes first, then what the players are shown. */
+function itemForm(i, at, adding) {
+  const k = isKeeper(), hidden = !adding && i.unid && !k, kind = i.wk !== undefined && i.wk !== null ? (i.wk || "none") : "auto";
+  const realNotes = i.unid ? (i.idNotes || "") : (i.notes || ""), shownNotes = i.unid ? (i.notes || "") : "";
+  return `<div class="grid">
+    ${hidden ? "" : `<label>${k ? "Real name" : "Name"}</label><span><input type="text" name="name" value="${esc(i.name || "")}" required autocomplete="off">${adding ? `<span class="mini"><a href="#" id="pickCat">Look through the Bazaar</a></span>` : ""}</span>`}
+    ${hidden ? "" : `<label>${k ? "Real notes" : "Notes"}</label><textarea name="notes" rows="2">${esc(k ? realNotes : (i.notes || ""))}</textarea>`}
+    ${k ? `<label>Shown to players as</label><input type="text" name="unid" value="${esc(i.unid || "")}" placeholder="leave empty if they know what it is">
+    <label>Notes players see</label><textarea name="shownNotes" rows="2" placeholder="only while it's unidentified">${esc(shownNotes)}</textarea>` : ""}
+    ${hidden ? `<label>Notes</label><textarea name="notes" rows="2">${esc(i.notes || "")}</textarea>` : ""}
+    <label>How many</label><input type="number" name="qty" min="${adding ? 1 : 0}" step="any" value="${+i.qty || 1}">
+    <label>Size</label><select name="size"><option value="">${adding ? "Work it out" : "As guessed (" + sizeOf(Object.assign({}, i, { size: null })) + ")"}</option><option value="big" ${i.size === "big" ? "selected" : ""}>Big</option><option value="small" ${i.size === "small" ? "selected" : ""}>Small</option></select>
+    <label>When soaked</label><select name="soak"><option value="">${adding ? "Work it out" : "As guessed (" + SOAK_NAME[soakOf(Object.assign({}, i, { soak: null }))].toLowerCase() + ")"}</option>${Object.entries(SOAK_NAME).map(([v, n]) => `<option value="${v}" ${i.soak === v ? "selected" : ""}>${n}</option>`).join("")}</select>
+    <label>Worn or wielded</label><select name="wk"><option value="auto" ${kind === "auto" ? "selected" : ""}>Work it out</option><option value="wear" ${kind === "wear" ? "selected" : ""}>Worn (a Wear button)</option><option value="wield" ${kind === "wield" ? "selected" : ""}>Wielded (a Wield button)</option><option value="none" ${kind === "none" ? "selected" : ""}>Neither</option></select>
+    <label>Marks</label><span class="row"><label class="inline"><input type="checkbox" name="imp" ${i.important ? "checked" : ""}> Important</label><label class="inline"><input type="checkbox" name="mag" ${i.magic ? "checked" : ""}> Magic</label>${i.wet ? `<label class="inline"><input type="checkbox" name="wet" checked> Wet</label>` : ""}</span>
+    ${i.holds ? `<label>Holds</label><input type="number" name="cap" min="1" value="${+i.cap || 20}" title="how many rounds it holds">` : ""}
+    ${armorFields(i.ac)}
+    <label>Charges</label><span class="row"><input type="number" name="ch" min="0" value="${i.chargesMax ? (i.charges ?? i.chargesMax) : ""}" style="width:70px" placeholder="none"> of <input type="number" name="chMax" min="0" value="${i.chargesMax || ""}" style="width:70px" placeholder="none"></span></div>`;
+}
+/* What the form says, as an item's fields (the name, notes and charges handled by the callers). */
+function formFields(fd, i) {
+  const k = isKeeper(), out = {}, unid = k ? String(fd.get("unid") || "").trim() || null : (i.unid || null);
+  const real = String(fd.get("notes") || "").trim() || null, shown = k ? (String(fd.get("shownNotes") || "").trim() || null) : null;
+  if (k) { out.unid = unid; if (unid) { out.notes = shown; out.idNotes = real; } else { out.notes = real; out.idNotes = null; } }
+  else out.notes = real;
+  out.size = fd.get("size") || null; out.soak = fd.get("soak") || null;
+  const wk = fd.get("wk"); out.wk = wk === "auto" ? null : wk === "none" ? "" : wk;
+  out.important = !!fd.get("imp"); out.magic = !!fd.get("mag");
+  if (i.wet) out.wet = !!fd.get("wet");
+  out.ac = armorFrom(fd);
+  const chMax = parseInt(fd.get("chMax")) || 0, ch = parseInt(fd.get("ch"));
+  out.chargesMax = chMax || (ch > 0 && !i.chargesMax ? ch : null) || null;
+  out.charges = out.chargesMax ? Math.min(out.chargesMax, ch >= 0 ? ch : out.chargesMax) : null;
+  return out;
+}
+/* Rations typed in by hand are packed rations, eaten at dawn where there's no larder. */
+const RATION_RE = /^(packed\s+)?rations?(\s*\(.*\))?$/i;
 function addDialog(at) {
-  ask(`<h2>Add an Item</h2><div class="grid"><label>${isKeeper() ? "Real name" : "Name"}</label><input type="text" name="n" required list="bazaarList2" autocomplete="off"><datalist id="bazaarList2">${(CATALOG || []).map(c => `<option value="${esc(c.name)}">`).join("")}</datalist>
-    ${isKeeper() ? `<label>Shown to players as</label><input type="text" name="unid" placeholder="leave empty if identified">` : ""}
-    <label>${isKeeper() ? "Notes players see" : "Notes"}</label><input type="text" name="notes">
-    ${isKeeper() ? `<label>Notes once identified</label><textarea name="idNotes" rows="2" placeholder="these replace the notes above when it's identified"></textarea>` : ""}
-    <label>How many</label><input type="number" name="q" min="1" value="1"><label>Important</label><input type="checkbox" name="imp"><label>Magic</label><input type="checkbox" name="mag"><label>Charges</label><input type="number" name="ch" min="0" placeholder="none"></div><p class="note" id="addHint"></p>`, async fd => {
-    const name = String(fd.get("n")).trim(), cont = CONTAINERS.find(x => x.re.test(name)), ch = parseInt(fd.get("ch")) || 0, q = Math.max(1, +fd.get("q") || 1);
+  const h = ask(`<h2>Add an Item</h2>${itemForm({ qty: 1 }, at, true)}<p class="note" id="addHint"></p>`, async fd => {
+    const name = String(fd.get("name")).trim(), cont = CONTAINERS.find(x => x.re.test(name)), q = Math.max(1, +fd.get("qty") || 1);
     // Shells typed as an item are coin: "shells", "SH", "250 SH" (a real one off the beach is a "sea shell")
     const coin = name.replace(/,/g, "").match(/^(\d+)?\s*(shells?|sh)$/i);
     if (coin && !fd.get("mag")) {
@@ -457,9 +896,34 @@ function addDialog(at) {
     }
     const kind = !fd.get("mag") ? ammoKind(name) : null;
     if (kind) return addAmmo(at, kind, q * packCount(name));   // ammunition is counted one by one, in quivers and spare
-    await store.commit({ ["items/" + uid("i")]: { name, qty: q, at, loc: "carried", notes: String(fd.get("notes") || ""), important: !!fd.get("imp"), magic: !!fd.get("mag"), chargesMax: ch || null, charges: ch || null, unid: String(fd.get("unid") || "") || null, idNotes: isKeeper() && fd.get("unid") ? (String(fd.get("idNotes") || "").trim() || null) : null, holds: cont ? cont.holds : null, cap: cont ? capOf(name, cont) : null, ready: 0, bazaar: (catalogMatch(name) || {}).name || null } }, { label: "adding " + name, log: { kind: "item", keeperOnly: hiddenAt(at) || undefined, text: say("inv.added", { item: String(fd.get("unid") || "") || name, who: ownerName(at) }) } });
+    const f = formFields(fd, {}), ration = RATION_RE.test(name);
+    const it = Object.assign({ name: ration ? "Packed rations" : name, qty: q, at, loc: ration ? "backpack" : homeLoc({ name, holds: cont ? cont.holds : null }), holds: cont ? cont.holds : null, cap: cont ? capOf(name, cont) : null, ready: 0, bazaar: (catalogMatch(name) || {}).name || null }, f);
+    if (ration) { it.ration = "food"; it.notes = it.notes || "One a day. Eaten at dawn where there's no larder."; const ex = itemsAt(at).find(x => x.ration === "food" && !x.spoiled); if (ex) return store.commit({ ["items/" + ex.id + "/qty"]: (+ex.qty || 0) + q }, { label: "adding rations", log: { kind: "item", text: say("inv.added", { item: q + " packed ration" + (q === 1 ? "" : "s"), who: ownerName(at) }) } }); }
+    if (/waterskin/i.test(name)) it.water = 0;
+    const id = uid("i"), u = { ["items/" + id]: it };
+    if (at.startsWith("pc:") && it.wk && fd.get("wearNow")) keptUpdate(Object.assign({ id }, it), "carried", u);
+    await store.commit(u, { label: "adding " + name, log: { kind: "item", keeperOnly: hiddenAt(at) || undefined, text: say("inv.added", { item: it.unid || it.name, who: ownerName(at) }) } });
   }, "Add");
-  wireFacts(document.querySelector(".pop input[name=n]"), { notes: "notes", ch: "ch" }, document.getElementById("addHint"));
+  const form = h.pop;
+  wireFacts(form.querySelector("input[name=name]"), { notes: "notes", ch: "chMax" }, document.getElementById("addHint"));
+  const pc = form.querySelector("#pickCat"); if (pc) pc.onclick = ev => { ev.preventDefault(); catalogPicker(c => { const n = form.querySelector("input[name=name]"); n.value = c.name; n.dispatchEvent(new Event("change")); }, false); };
+}
+/* A look through the Bazaar: search by name, narrow by shop and section, sort by name, price or
+   weight. Picking a row hands it back. */
+function catalogPicker(onPick, buying = true) {
+  const cat = (CATALOG || []).filter(c => !buying || !c.single);
+  if (!cat.length) return toast("The Bazaar couldn't be read just now.");
+  const secs = [...new Set(cat.map(c => c.shop + " | " + (c.section || "")))];
+  const h = ask(`<h2>The Bazaar</h2><div class="row"><input type="search" id="cpQ" placeholder="search by name" style="flex:1"><select id="cpS"><option value="">Every shop and section</option>${secs.map(x => `<option value="${esc(x)}">${esc(x.replace(" | ", ": "))}</option>`).join("")}</select><select id="cpO"><option value="name">By name</option><option value="price">By price</option><option value="wt">By weight</option></select></div><div class="dlist cplist" id="cpL" style="max-height:50vh;overflow:auto"></div>`, () => { }, "Close", { noCancel: true, wide: true });
+  const q = h.pop.querySelector("#cpQ"), sc = h.pop.querySelector("#cpS"), o = h.pop.querySelector("#cpO"), L = h.pop.querySelector("#cpL");
+  const draw = () => {
+    const t = lc(q.value.trim()), s2 = sc.value, ord = o.value;
+    const rows = cat.filter(c => (!t || lc(c.name).includes(t)) && (!s2 || c.shop + " | " + (c.section || "") === s2))
+      .sort((a, b) => ord === "price" ? a.price - b.price : ord === "wt" ? (a.wt ?? 1e9) - (b.wt ?? 1e9) : String(a.name).localeCompare(b.name)).slice(0, 200);
+    L.innerHTML = rows.map((c, k) => `<div class="drow"><div class="row" style="justify-content:space-between"><span><b>${esc(c.name)}</b> <span class="tag">${esc(c.shop)}${c.section ? ", " + esc(c.section) : ""}</span>${c.note ? `<div class="mini">${esc(String(c.note).slice(0, 140))}</div>` : ""}</span><span class="row"><span class="tag">${C.shells(c.price)}${c.wt != null ? " &middot; " + c.wt + " lb" : ""}</span><button class="sm" data-cp="${cat.indexOf(c)}">Pick</button></span></div></div>`).join("") || `<p class="note">Nothing matches.</p>`;
+    L.querySelectorAll("[data-cp]").forEach(b => b.onclick = ev => { ev.preventDefault(); h.close(); onPick(cat[+b.dataset.cp]); });
+  };
+  q.oninput = draw; sc.onchange = draw; o.onchange = draw; draw(); q.focus();
 }
 /* As a name is chosen, fill in what the Bazaar and the index know, without overwriting what was typed. */
 function wireFacts(inp, fields, hint) {
@@ -503,16 +967,67 @@ function sellDialog(at, items) {
     if (items.some(i => i.important)) confirmTwice("Sell Something Important?", items.filter(i => i.important).map(i => i.name).join(", ") + " is marked Important.", "Sell it", go2); else go2();
   }, "Sell");
 }
-const holders = () => [...sheets().map(s => ["pc:" + s.id, s.name]), ["chest:party", "The Party Chest"], ...places().filter(p => p.kind !== "ashore").map(p => ["chest:" + p.id, "Chest at " + p.name]), ...(isKeeper() ? store.all("piles").map(p => ["pile:" + p.id, "Loot: " + p.name]) : [])];
+/* ---------------- Encounters: each foe's pack, made from its card ----------------
+   A card's Wears (put on), Gear and Carries (its draughts) go into each copy's pack, and its Loot is
+   rolled for each copy: coin ("2d6 x 10 SH"), or a thing with how many ("1d4") or its chance ("25%"). */
+function amount(n) {
+  const t = String(n || "").trim(); if (!t) return 1;
+  const pc = t.match(/^(\d+)\s*%$/); if (pc) return rnd(100) <= +pc[1] ? 1 : 0;
+  return Math.max(0, roll(t.replace(/\s+/g, "")).total || 0);
+}
+function coinsFrom(name) {
+  const m = String(name).replace(/,/g, "").match(/^(.*?)\s*(?:x|\*)\s*(\d+)\s*SH$/i) || String(name).replace(/,/g, "").match(/^(.*?)\s*SH$/i);
+  if (!m) return null; const base = Math.max(0, roll(m[1].replace(/\s+/g, "")).total || 0); return base * (m[2] ? +m[2] : 1);
+}
+export function packFor(foeId, card, u = {}) {
+  const at = "foe:" + foeId, put = (name, qty, extra = {}) => {
+    const c = catalogMatch(name); u["items/" + uid("i")] = Object.assign({ name: c ? c.name : name, qty, at, bazaar: c ? c.name : null, notes: "" }, extra);
+  };
+  for (const w of toArr(card.wears)) put(w, 1, { worn: true });
+  for (const g of toArr(card.gear)) put(g.name, Math.max(1, +g.n || 1));
+  for (const x of toArr(card.carry)) put(x.name, Math.max(1, +x.n || 1));
+  for (const l of toArr(card.loot)) {
+    const sh = coinsFrom(l.name); if (sh != null) { if (sh > 0) put("Coins", 1, { coins: sh, size: "small", soak: "fine" }); continue; }
+    const n = amount(l.n); if (n > 0) put(l.name, n);
+  }
+  return u;
+}
+/* Search the bodies: everything the fallen carried (worn clothes come off bloodied) and the encounter's
+   spoils go into one loot pile, revealed. */
+export async function searchBodies(placeId, name) {
+  const foes = Object.entries(store.get("screen/foes") || {}).filter(([k, f]) => f && k[0] !== "_" && typeof f === "object" && (+f.hp || 0) <= 0 && !f.gone && !f.searched);
+  const list = [...foes.flatMap(([id]) => itemsAt("foe:" + id)), ...itemsAt("enc:pool")];
+  if (!list.length) return toast("The fallen carry nothing worth taking.");
+  const pl = uid("l"), u = { ["piles/" + pl]: { name: name || "The fallen", place: placeId || null, revealed: true } };
+  handOver(list.filter(i => !i.in), "pile:" + pl, u);
+  for (const i of list) if (i.worn && isClothing(i) && !i.ruined) { u["items/" + i.id + "/name"] = "Bloodied " + lc(i.name[0]) + i.name.slice(1); u["items/" + i.id + "/bloodied"] = true; }
+  for (const [id] of foes) u["screen/foes/" + id + "/searched"] = true;
+  await store.commit(u, { label: "searching the bodies", log: { kind: "pile", text: say("inv.pileOpen", { pile: name || "The fallen" }), place: placeId || null } });
+  return pl;
+}
+/* When loot is revealed, everyone looking gets a pop-up with the way to it. */
+let SEEN_PILES = null;
+function watchPiles() {
+  const open = store.all("piles").filter(p => p.revealed).map(p => p.id);
+  if (SEEN_PILES === null) { SEEN_PILES = new Set(open); return; }
+  const fresh = open.filter(id => !SEEN_PILES.has(id)); fresh.forEach(id => SEEN_PILES.add(id));
+  if (!fresh.length || isKeeper()) return;
+  const ps = fresh.map(id => store.get("piles/" + id) || {});
+  tell("Loot!", `<p>${fresh.map((id, k) => `<a href="#/inv/pile:${esc(id)}">${esc(ps[k].name || "Loot")}</a>${ps[k].place ? ` <span class="mini">at ${esc((place(ps[k].place) || {}).name || "")}</span>` : ""}`).join("<br>")}</p><p class="mini">There for the taking.</p>`);
+}
+/* The crew's sea bags: one for each bunk of crew (a crowd shares theirs). */
+export const crewBags = () => store.all("rows").filter(r => store.all("people").some(p => p.row === r.id && !(p.link && p.link.type === "pc"))).map(r => ["crew:" + r.id, "Sea bag: " + ownerName("crew:" + r.id)]);
+export const buyFor = at => buyDialog(at);
+const holders = () => [...sheets().map(s => ["pc:" + s.id, s.name]), ...crewBags(), ["chest:party", "The Party Chest"], ...places().filter(p => p.kind !== "ashore").map(p => ["chest:" + p.id, "Chest at " + p.name]), ...(isKeeper() ? store.all("piles").map(p => ["pile:" + p.id, "Loot: " + p.name]) : [])];
 function giveDialog(at, items) {
   ask(`<h2>Give</h2><div class="grid"><label>To</label><select name="to">${holders().filter(([k]) => k !== at).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("")}</select></div>`, async fd => {
-    const to = fd.get("to"), u = {}; for (const i of items) u["items/" + i.id + "/at"] = to;
+    const to = fd.get("to"), u = {}; handOver(items, to, u);
     await store.commit(u, { label: "giving", log: { kind: "give", keeperOnly: hiddenAt(at) || hiddenAt(to) || undefined, text: say("inv.given", { who: cap1(ownerName(at)), items: items.map(shownName).join(", "), to: ownerName(to) }) } });
   }, "Give");
 }
 function takeDialog(at, items) {
   ask(`<h2>Take</h2><div class="grid"><label>Into</label><select name="to">${holders().filter(([k]) => !k.startsWith("pile:")).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("")}</select></div>`, async fd => {
-    const to = fd.get("to"), u = {}; for (const i of items) u["items/" + i.id + "/at"] = to;
+    const to = fd.get("to"), u = {}; handOver(items, to, u);
     await store.commit(u, { label: "taking loot", log: { kind: "loot", keeperOnly: hiddenAt(at) || undefined, text: say("inv.taken", { who: cap1(ownerName(to)), items: items.map(i => i.unid || i.name).join(", "), from: ownerName(at) }) } });
   }, "Take");
 }
@@ -534,43 +1049,121 @@ const larderPlaces = () => places().filter(p => (p.kind === "ship" || p.kind ===
 function drawDialog(at) {
   const lp = larderPlaces(), here = (personOfAt(at) || {}).place || "";
   if (!lp.length) return toast("No ship or storehouse has stores to draw from.");
-  const skins = itemsAt(at).filter(i => /waterskin/i.test(i.name) && !+i.water);
+  const skins = itemsAt(at).filter(i => /waterskin/i.test(i.name)), empty = sum(skins, i => (+i.qty || 1) - skinsFull(i));
   ask(`<h2>Draw Rations</h2><div class="grid"><label>From</label><select name="p">${lp.map(p => `<option value="${esc(p.id)}" ${p.id === here ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
-    <label>Food rations</label><input type="number" name="f" min="0" value="3"><label>Waterskins to fill</label><input type="number" name="w" min="0" max="${skins.length}" value="${skins.length}" ${skins.length ? "" : "disabled"}></div>
-    <p class="note">${skins.length ? `${skins.length} empty waterskin${skins.length === 1 ? "" : "s"}: one water ration fills each.` : "No empty waterskins to fill."} Packed rations are eaten first at dawn wherever there's no larder to feed them.</p>`, async fd => {
-    const L = await import("./larder.js"), pid = fd.get("p"), f = Math.max(0, parseInt(fd.get("f")) || 0), w = Math.min(skins.length, Math.max(0, parseInt(fd.get("w")) || 0)), who = ownerName(at);
+    <label>Food rations</label><input type="number" name="f" min="0" value="3"><label>Spoiled food rations</label><input type="number" name="sp" min="0" value="0" title="taken from the spoiled stores; they keep their spoilage and owe its save when eaten">
+    <label>Waterskins to fill</label><input type="number" name="w" min="0" max="${empty}" value="${empty}" ${empty ? "" : "disabled"}></div>
+    <p class="note">${empty ? `${empty} empty waterskin${empty === 1 ? "" : "s"}: one water ration fills each.` : "No empty waterskins to fill."} Packed rations are eaten first at dawn wherever there's no larder to feed them, the good ones before the spoiled.</p>`, async fd => {
+    const L = await import("./larder.js"), pid = fd.get("p"), f = Math.max(0, parseInt(fd.get("f")) || 0), sp = Math.max(0, parseInt(fd.get("sp")) || 0), w = Math.min(empty, Math.max(0, parseInt(fd.get("w")) || 0)), who = ownerName(at);
     const u = {}; let note = [];
-    if (f) { const r = await L.packRations(pid, false, f, who); if (r.got) { const ex = itemsAt(at).find(i => i.ration === "food"); if (ex) u["items/" + ex.id + "/qty"] = (+ex.qty || 0) + r.got; else u["items/" + uid("i")] = { name: "Packed rations", qty: r.got, at, loc: "backpack", ration: "food", notes: "One a day. Eaten at dawn where there's no larder." }; note.push(`${r.got} food ration${r.got === 1 ? "" : "s"}`); } else toast("No food in those stores."); }
-    if (w) { const r = await L.packRations(pid, true, w, who); for (const sk of skins.slice(0, r.got)) u["items/" + sk.id + "/water"] = 1; if (r.got) note.push(`${r.got} waterskin${r.got === 1 ? "" : "s"} filled`); else toast("No water in those stores."); }
+    if (f) { const r = await L.packRations(pid, false, f, who); if (r.got) { addPacked(at, r.parts, null, u); note.push(`${r.got} food ration${r.got === 1 ? "" : "s"}`); } else toast("No good food in those stores."); }
+    if (sp) { const r = await L.packRations(pid, false, sp, who, true); if (r.got) { addPacked(at, r.parts, r.props[0] || "Sour", u); note.push(`${r.got} spoiled ration${r.got === 1 ? "" : "s"}`); } else toast("No spoiled food in those stores."); }
+    if (w) { const r = await L.packRations(pid, true, w, who); fillSkins(skins, r.got, u); if (r.got) note.push(`${r.got} waterskin${r.got === 1 ? "" : "s"} filled`); else toast("No water in those stores."); }
     if (Object.keys(u).length) await store.commit(u, { label: "drawing rations", log: { kind: "item", text: `${cap1(who)} draws ${note.join(" and ")} from the stores of ${(place(pid) || {}).name}.` } });
   }, "Draw them");
 }
+/* Packed rations go in a stack of their own kind: good with good, and spoiled with the same spoilage. */
+/* Packed rations drawn from a hold: one stack for each kind and Keep Die, so they keep spoiling as the
+   stores they came from would have. */
+function addPacked(at, parts, spoiled, u) {
+  for (const p of parts) {
+    const n = Math.floor(p.rations + 1e-9); if (n <= 0) continue;
+    const sp = spoiled ? (p.spoil || spoiled) : null;
+    const key = i => i.ration === "food" && (i.spoiled || null) === (sp || null) && i.src === p.src && (i.keep || null) === (p.die || null) && (i.days || null) === (p.days || null);
+    const ex = itemsAt(at).find(key) || Object.entries(u).filter(([k, v]) => /^items\/[^/]+$/.test(k) && v && key(v)).map(([k, v]) => Object.assign({ id: k.slice(6) }, v))[0];
+    if (ex) { u["items/" + ex.id + "/qty"] = (+(u["items/" + ex.id + "/qty"] ?? ex.qty) || 0) + n; continue; }
+    u["items/" + uid("i")] = { name: `Packed rations (${lc(p.name)}${sp ? ", spoiled" : ""})`, qty: n, at, loc: "backpack", ration: "food", spoiled: sp || null, src: p.src, keep: p.die || null, days: p.days || null, spoil: p.spoil || "Sour", how: p.how || "", size: "small", notes: sp ? `Spoiled (${sp}): whoever eats one owes its save.` : "One a day, eaten at dawn where there's no larder. It keeps as the stores it came from would." };
+  }
+}
+function addRations(at, n, spoiled, u) {
+  const ex = itemsAt(at).find(i => i.ration === "food" && (i.spoiled || null) === (spoiled || null));
+  if (ex) u["items/" + ex.id + "/qty"] = (+(u["items/" + ex.id + "/qty"] ?? ex.qty) || 0) + n;
+  else u["items/" + uid("i")] = { name: spoiled ? `Packed rations (spoiled, ${spoiled})` : "Packed rations", qty: n, at, loc: "backpack", ration: "food", spoiled: spoiled || null, size: "small", notes: spoiled ? `Spoiled: whoever eats one owes its save.` : "One a day. Eaten at dawn where there's no larder." };
+}
+/* Fill n empty skins across the stacks given. */
+function fillSkins(skins, n, u) {
+  for (const sk of skins) { if (n <= 0) break; const full = skinsFull(sk), room = (+sk.qty || 1) - full, put = Math.min(room, n); if (put > 0) { u["items/" + sk.id + "/water"] = full + put; n -= put; } }
+}
 const personOfAt = at => at.startsWith("pc:") ? linkedTo("pc", at.slice(3)) : null;
 function fillDialog(at, id) {
-  const i = store.get("items/" + id) || {}, lp = larderPlaces(), here = personOfAt(at) ? personOfAt(at).place : "";
-  const fill = (why) => store.commit({ ["items/" + id + "/water"]: 1 }, { label: "filling a waterskin", log: { kind: "item", text: `${cap1(ownerName(at))} fills a waterskin${why}.` } });
-  const h = ask(`<h2>Fill the Waterskin</h2><div class="choices">
+  const i = Object.assign({ id }, store.get("items/" + id) || {}), lp = larderPlaces(), here = personOfAt(at) ? personOfAt(at).place : "", empty = (+i.qty || 1) - skinsFull(i);
+  const fill = (n, why) => { const u = {}; fillSkins([i], n, u); return store.commit(u, { label: "filling waterskins", log: { kind: "item", text: `${cap1(ownerName(at))} fills ${n === 1 ? "a waterskin" : n + " waterskins"}${why}.` } }); };
+  const h = ask(`<h2>Fill the Waterskin${empty > 1 ? "s" : ""}</h2>${empty > 1 ? `<div class="grid"><label>How many</label><input type="number" name="n" min="1" max="${empty}" value="${empty}"></div>` : ""}<div class="choices">
     ${lp.length ? `<button type="submit" class="choice" value="x-larder">From the stores of ${esc((lp.find(p => p.id === here) || lp[0]).name)}</button>` : ""}
-    <button type="submit" class="choice" value="x-buy">Buy a skin fill (${C.shells(ruleNum("water", "skin_fill", 4))})</button>
+    <button type="submit" class="choice" value="x-buy">Buy the water (${C.shells(ruleNum("water", "skin_fill", 4))} a skin)</button>
     <button type="submit" class="choice" value="x-free">From a stream or a well (no cost)</button></div>`, () => { }, "Close", { noCancel: true });
   h.pop.querySelectorAll(".choices button").forEach(b => b.onclick = async ev => {
-    ev.preventDefault(); h.close(); const v = b.value.slice(2);
-    if (v === "larder") { const L = await import("./larder.js"), pid = (lp.find(p => p.id === here) || lp[0]).id, r = await L.packRations(pid, true, 1, ownerName(at)); if (!r.got) return toast("No water in those stores."); fill(` from the stores of ${(place(pid) || {}).name}`); }
-    else if (v === "buy") payDialog(ruleNum("water", "skin_fill", 4), purseId(at), "a skin fill of water", () => fill(""));
-    else fill("");
+    ev.preventDefault(); const nIn = h.pop.querySelector("[name=n]"), n = Math.max(1, Math.min(empty, parseInt(nIn ? nIn.value : 1) || 1)); h.close(); const v = b.value.slice(2);
+    if (v === "larder") { const L = await import("./larder.js"), pid = (lp.find(p => p.id === here) || lp[0]).id, r = await L.packRations(pid, true, n, ownerName(at)); if (!r.got) return toast("No water in those stores."); fill(r.got, ` from the stores of ${(place(pid) || {}).name}`); }
+    else if (v === "buy") payDialog(ruleNum("water", "skin_fill", 4) * n, purseId(at), n === 1 ? "a skin fill of water" : n + " skin fills of water", () => fill(n, ""));
+    else fill(n, "");
   });
 }
 /* At dawn, a PC with no larder feeding them eats a packed ration and drinks a full waterskin, if they carry them. */
+/* Packed rations keep spoiling as their stores would: their Keep Die rolls each morning (and rests the
+   morning after it slips, but not at d4), a slip may cost some to spoilage, a turning stack loses a share
+   each day, and perishables count down their days. What spoils goes to a spoiled stack of the same food. */
+const KEEP = ["d20", "d12", "d10", "d8", "d6", "d4"];
+function dawnRations(ctx, p, pid) {
+  if (!p.link || p.link.type !== "pc") return;
+  const at = "pc:" + p.link.id, name = (store.get("sheets/" + p.link.id) || {}).name || "Someone", notes = [];
+  const spoilSome = (i, n, qty) => {
+    n = Math.min(qty, Math.max(1, n)); const left = qty - n;
+    if (left > 0) ctx.set("items/" + i.id + "/qty", left); else ctx.set("items/" + i.id, null);
+    const sp = i.spoil || "Sour", ex = store.all("items").find(x => x.at === at && x.ration === "food" && x.spoiled === sp && x.src === i.src && x.id !== i.id);
+    if (ex) ctx.set("items/" + ex.id + "/qty", (+ctx.get("items/" + ex.id + "/qty") || 0) + n);
+    else ctx.set("items/" + uid("i"), { name: String(i.name).replace(/\)$/, ", spoiled)"), qty: n, at, loc: i.loc || "backpack", in: i.in || null, ration: "food", spoiled: sp, src: i.src || null, size: "small", notes: `Spoiled (${sp}): whoever eats one owes its save.` });
+    return n;
+  };
+  for (const i of store.all("items").filter(x => x.at === at && x.ration === "food" && !x.spoiled && x.keep)) {
+    const qty = +ctx.get("items/" + i.id + "/qty") || 0; if (qty <= 0) continue;
+    const P = "items/" + i.id + "/", what = lc(String(i.name).replace(/^Packed rations \(|\)$/g, ""));
+    if (i.keep === "perish") { const d = (+i.days || 1) - 1; if (d <= 0) { spoilSome(i, qty, qty); notes.push(`the ${what} have spoiled`); } else ctx.set(P + "days", d); continue; }
+    if (i.keep === "turning") { const n = spoilSome(i, Math.ceil(qty * rnd(4) * 0.1), qty); notes.push(`${n} of the ${what} spoiled`); continue; }
+    if (!KEEP.includes(i.keep)) continue;
+    if (i.rest) { ctx.set(P + "rest", null); continue; }
+    if (rnd(+i.keep.slice(1)) !== 1) continue;
+    const k = KEEP.indexOf(i.keep), to = k === KEEP.length - 1 ? "turning" : KEEP[k + 1];
+    ctx.set(P + "keep", to); if (KEEP.includes(to) && to !== "d4") ctx.set(P + "rest", true);
+    let lost = 0; if ((i.how === "Hardy" && rnd(6) <= 2) || (i.how === "Delicate" && rnd(4) <= 2)) lost = spoilSome(i, Math.ceil(qty * rnd(4) * 0.05), qty);
+    notes.push(`the ${what} slip to ${to === "turning" ? "Turning" : to}${lost ? `, and ${lost} spoiled` : ""}`);
+  }
+  if (notes.length) ctx.line(`${name}'s packed food: ${notes.join("; ")}.`, { place: pid });
+}
 function dawnCarried(ctx, p, pid) {
   if (!p.link || p.link.type !== "pc") return;
   const hold = ctx.get("holds/" + pid), pl = ctx.get("places/" + pid) || {};
   if (hold && (pl.kind === "ship" || pl.kind === "store") && !p.ash) return;   // the larder feeds them
   const at = "pc:" + p.link.id, its = store.all("items").filter(i => i.at === at), name = (store.get("sheets/" + p.link.id) || {}).name || "Someone", bits = [];
-  const food = its.find(i => i.ration === "food" && (+ctx.get("items/" + i.id + "/qty") || 0) > 0);
-  if (food) { const q = +ctx.get("items/" + food.id + "/qty") - 1; if (q > 0) ctx.set("items/" + food.id + "/qty", q); else ctx.set("items/" + food.id, null); bits.push("eats a packed ration"); }
-  const skin = its.find(i => /waterskin/i.test(i.name) && +ctx.get("items/" + i.id + "/water"));
-  if (skin) { ctx.set("items/" + skin.id + "/water", 0); bits.push("drains a waterskin"); }
+  const left = i => +ctx.get("items/" + i.id + "/qty") || 0;
+  // The good rations first; a spoiled one only when there's nothing else, and it owes its save
+  // The good rations first, soonest to spoil first; a spoiled one only when there's nothing else
+  const urg = i => i.keep === "perish" ? (+i.days || 1) : i.keep === "turning" ? 0 : i.keep ? 100 - KEEP.indexOf(i.keep) * 10 : 1000;
+  const food = its.filter(i => i.ration === "food" && !i.spoiled && left(i) > 0).sort((a, b) => urg(a) - urg(b))[0] || its.find(i => i.ration === "food" && i.spoiled && left(i) > 0);
+  if (food) {
+    const q = left(food) - 1; if (q > 0) ctx.set("items/" + food.id + "/qty", q); else ctx.set("items/" + food.id, null);
+    bits.push(food.spoiled ? `eats a spoiled packed ration (${food.spoiled})` : "eats a packed ration");
+    if (food.spoiled) {
+      const sv = ({ Stagnant: [13, "flux", "Bilge Flux"], Rancid: [12, "rot", "Rot Gut"], Fishy: [14, "fever", "Fish Fever"], Sour: [10, null, null] })[food.spoiled] || [10, null, null];
+      ctx.save({ who: p.id, name, what: `a spoiled ration (${food.spoiled}): Constitution save, or poisoned${sv[2] ? " and " + sv[2] : ""}`, dc: sv[0], onFail(c2) { if (sv[1]) { c2.set("people/" + p.id + "/" + sv[1], true); if (sv[1] === "fever") c2.set("people/" + p.id + "/feverP", 0); } } });
+    }
+  }
+  const skin = its.find(i => /waterskin/i.test(i.name) && (+ctx.get("items/" + i.id + "/water") || 0) > 0);
+  if (skin) { ctx.set("items/" + skin.id + "/water", Math.max(0, Math.min(+skin.qty || 1, +ctx.get("items/" + skin.id + "/water") || 0) - 1)); bits.push("drains a waterskin"); }
   if (bits.length) ctx.line(`${name} ${bits.join(" and ")}.`, { place: pid });
+}
+/* At dawn, wet things dry for whoever had the night to spread them out (the "Dried their things"
+   tick in the dawn pop-up, on unless the Keeper takes it off for a night fight in the rain). */
+const wetThings = sid => itemsAt("pc:" + sid).filter(i => i.wet).concat(Object.entries((store.get("sheets/" + sid) || {}).guns || {}).filter(([, g]) => g && g.wet).map(([k]) => ({ id: k, gun: true })));
+function dawnDry(ctx, p, pid) {
+  if (!p.link || p.link.type !== "pc") return;
+  // Everything wet dries overnight, unless the Keeper says a storm kept them soaked through the night
+  const sid = p.link.id; if (wxOf(pid).night) return;
+  const its = itemsAt("pc:" + sid).filter(i => i.wet), guns = Object.entries((store.get("sheets/" + sid) || {}).guns || {}).filter(([, g]) => g && g.wet);
+  for (const [k] of guns) ctx.set("sheets/" + sid + "/guns/" + k + "/wet", false);
+  if (!its.length) return;
+  for (const i of its) ctx.set("items/" + i.id + "/wet", false);
+  ctx.line(`${(store.get("sheets/" + sid) || {}).name || "Someone"}'s things are dry again: ${its.map(shownName).join(", ")}.`, { place: pid });
 }
 /* Custom armor: its AC worked out like the Arms page's ("12 + Dex (max 2)", "+2" for a shield). */
 function armorFields(ac) {
@@ -580,34 +1173,66 @@ function armorFields(ac) {
 const armorFrom = fd => { const b = parseInt(fd.get("acBase")); if (!b) return null; const mx = parseInt(fd.get("acMax")); return { base: b, dex: !!fd.get("acDex"), max: isNaN(mx) ? null : mx, shield: !!fd.get("acShield"), swim: String(fd.get("acSwim") || "") || null }; };
 function editItemDialog(i) {
   const k = isKeeper(), hidden = i.unid && !k;
-  const h0 = ask(`<h2>Edit ${esc(hidden ? i.unid : i.name)}</h2><div class="grid">
-    ${hidden ? "" : `<label>${k ? "Real name" : "Name"}</label><input type="text" name="name" value="${esc(i.name)}" required>`}
-    ${k ? `<label>Shown to players as</label><input type="text" name="unid" value="${esc(i.unid || "")}" placeholder="empty = identified">` : ""}
-    <label>${k ? "Notes players see" : "Notes"}</label><textarea name="notes" rows="3">${esc(i.notes || "")}</textarea>
-    ${k ? `<label>Notes once identified</label><textarea name="idNotes" rows="3" placeholder="these replace the notes above when it's identified">${esc(i.idNotes || "")}</textarea>` : ""}
-    <label>How many</label><input type="number" name="qty" min="0" step="any" value="${+i.qty || 1}">
-    ${i.holds ? `<label>Holds</label><input type="number" name="cap" min="1" value="${+i.cap || 20}" title="how many rounds it holds">` : ""}
-    ${armorFields(i.ac)}
-    <label>Charges</label><span class="row"><input type="number" name="ch" min="0" value="${i.chargesMax ? (i.charges ?? i.chargesMax) : ""}" style="width:70px"> of <input type="number" name="chMax" min="0" value="${i.chargesMax || ""}" style="width:70px"> <span class="mini">empty = none</span></span></div>`, async fd => {
-    const P = "items/" + i.id + "/", u = {}, chMax = parseInt(fd.get("chMax")) || 0;
+  ask(`<h2>Edit ${esc(hidden ? i.unid : i.name)}</h2>${itemForm(i, i.at, false)}`, async fd => {
+    const P = "items/" + i.id + "/", u = {}, f = formFields(fd, i);
     if (!hidden) u[P + "name"] = String(fd.get("name") || i.name).trim() || i.name;
     const q = parseFloat(fd.get("qty")); u[P + "qty"] = isNaN(q) ? (i.qty || 1) : q;
-    u[P + "notes"] = String(fd.get("notes") || "").trim() || null;
+    for (const [key, v] of Object.entries(f)) u[P + key] = v;
     if (i.holds) { const cap = Math.max(1, parseInt(fd.get("cap")) || +i.cap || 20); u[P + "cap"] = cap; if ((+i.ready || 0) > cap) toast(`It now holds ${cap}; the ${(+i.ready) - cap} over stay in it until fired.`); }
-    u[P + "chargesMax"] = chMax || null; u[P + "charges"] = chMax ? Math.min(chMax, parseInt(fd.get("ch")) >= 0 ? parseInt(fd.get("ch")) : chMax) : null;
-    if (k) { u[P + "unid"] = String(fd.get("unid") || "").trim() || null; u[P + "idNotes"] = String(fd.get("idNotes") || "").trim() || null; }
-    u[P + "ac"] = armorFrom(fd);
+    if (/waterskin/i.test(i.name) && skinsFull(i) > u[P + "qty"]) u[P + "water"] = u[P + "qty"];
     if (u[P + "qty"] <= 0) return confirmBox("Remove It?", "With none left, it leaves the inventory.", "Remove it", () => store.commit({ ["items/" + i.id]: null }, { label: "removing " + i.name }));
-    // clearing "shown as" here identifies it: the once-identified notes come in unless the notes were changed too
-    if (k && i.unid && !u[P + "unid"]) { if (u[P + "idNotes"] && u[P + "notes"] === (i.notes || null)) { u[P + "notes"] = u[P + "idNotes"]; u[P + "idNotes"] = null; } store.commit({}, { log: { kind: "identify", text: say("inv.identified", { shown: i.unid, real: u[P + "name"] || i.name }) } }); }
+    // Taking a worn thing's Wear or Wield away takes it off
+    if (i.worn && f.wk === "") { u[P + "worn"] = false; u[P + "loc"] = homeLoc(i); u[P + "worn"] = homeLoc(i) === "carried"; }
+    // clearing "shown as" identifies it: the real notes become the notes
+    if (k && i.unid && !f.unid) store.commit({}, { log: { kind: "identify", text: say("inv.identified", { shown: i.unid, real: u[P + "name"] || i.name }) } });
     await store.commit(u, { label: "editing " + (i.unid || i.name) });
   }, "Keep");
+}
+/* Breaking a stack in two, to keep some in one place and the rest in another. */
+function splitStack(i, isPc) {
+  const q = +i.qty || 1; if (q < 2) return toast("There's only one of it.");
+  ask(`<h2>Split ${esc(shownName(i))}</h2><div class="grid"><label>How many to move</label><input type="number" name="n" min="1" max="${q - 1}" value="${Math.floor(q / 2)}">${isPc ? `<label>Kept in</label><select name="loc">${LOCS.map(l => `<option value="${l}" ${!i.in && l === (i.loc || "backpack") ? "selected" : ""}>${esc(locName(l, i.at))}</option>`).join("")}${i.in ? `<option value="" selected>Where it is now</option>` : ""}</select>` : ""}</div>`, async fd => {
+    const n = Math.max(1, Math.min(q - 1, parseInt(fd.get("n")) || 1)), id = uid("i"), copy = Object.assign({}, i, { qty: n }); delete copy.id;
+    if (/waterskin/i.test(i.name)) { const full = skinsFull(i), mv = Math.min(full, n); copy.water = mv; }
+    const u = { ["items/" + i.id + "/qty"]: q - n, ["items/" + id]: copy };
+    if (/waterskin/i.test(i.name)) u["items/" + i.id + "/water"] = skinsFull(i) - copy.water;
+    if (isPc && fd.get("loc")) { const loc = fd.get("loc"); if (!canKeep(Object.assign({}, copy, { id }), loc)) return; copy.loc = loc; copy.in = null; copy.worn = loc === "carried"; }
+    await store.commit(u, { label: "splitting " + i.name });
+  }, "Split it");
+}
+/* How many of a stack of waterskins are full (an old single skin kept 1 or 0). */
+export const skinsFull = i => Math.max(0, Math.min(+i.qty || 1, +i.water || 0));
+/* A soaking, item by item, by what each does when wet: fine things shrug it off, wet things can't be
+   used until they dry, ruined things are lost (rations turn, powder fouls). Guns on the sheet get wet too. */
+export async function soakItems(items, why, extra = {}, level = "under", quiet = false) {
+  const u = Object.assign({}, extra), wet = [], ruined = [], ruins = level === "heavy" || level === "under";
+  for (const i of items) {
+    if (i.ruined) continue;
+    const s = soakOf(i), P = "items/" + i.id + "/";
+    // Powder in a shot bag: the bag keeps out rain and spray, but not a dunking
+    if (i.holds === "gun" || i.holds === "ball") { if ((+i.ready || 0) > 0 && (level === "under" || protOf(i) === "none")) { u[P + "ready"] = 0; ruined.push(`the powder in ${shownName(i)}`); } continue; }
+    if (s === "fine") continue;
+    // Clothes never get wet; finery is ruined only by going under
+    if (isClothing(i) && !i.holds) { if (level !== "under" || s !== "ruined") continue; }
+    // Packed rations shrug off rain and spray
+    if (i.ration === "food" && level !== "under") continue;
+    // Rain and spray only wet what heavy rain or going under would ruin
+    if (s === "ruined" && !ruins && !i.ration) { if (!i.wet) { u[P + "wet"] = true; wet.push(shownName(i)); } continue; }
+    if (s === "wet") { u[P + "wet"] = true; wet.push(shownName(i)); if (i.at && i.at.startsWith("pc:") && gunOf(i)) u["sheets/" + i.at.slice(3) + "/guns/" + i.id + "/wet"] = true; continue; }
+    if (i.ration === "food") { if (!i.spoiled) { u[P + "spoiled"] = "Sour"; ruined.push(shownName(i) + " (spoiled)"); } continue; }
+    u[P + "ruined"] = true; u[P + "name"] = "(ruined) " + i.name.replace(/^\(ruined\)\s*/, ""); if (i.spare) { u[P + "spare"] = null; u[P + "spareWas"] = i.spare; } u[P + "worn"] = false;
+    ruined.push(shownName(i));
+  }
+  if (!wet.length && !ruined.length && !Object.keys(extra).length) { if (!quiet) toast("Nothing there minds the water."); return { wet, ruined }; }
+  const who = items.length ? ownerName(items[0].at) : "";
+  await store.commit(u, { label: why, log: (wet.length || ruined.length) ? { kind: "item", text: `${cap1(who)}: ${why}. ${wet.length ? "Wet until dry: " + wet.join(", ") + ". " : ""}${ruined.length ? "Ruined: " + ruined.join(", ") + "." : ""}`.trim() } : null });
+  return { wet, ruined };
 }
 function markDialog(items) {
   const one = items.length === 1 ? items[0] : {};
   ask(`<h2>Mark</h2><div class="grid"><label>Worn or wielded</label><input type="checkbox" name="worn" ${one.worn ? "checked" : ""}><label>Important</label><input type="checkbox" name="imp" ${one.important ? "checked" : ""}><label>Attuned</label><input type="checkbox" name="att" ${one.attune ? "checked" : ""}>
     ${isKeeper() ? `<label>Shown to players as</label><input type="text" name="unid" value="${esc(one.unid || "")}" placeholder="empty = identified">` : ""}</div>`, async fd => {
-    const u = {}; for (const i of items) { u["items/" + i.id + "/worn"] = !!fd.get("worn"); u["items/" + i.id + "/important"] = !!fd.get("imp"); u["items/" + i.id + "/attune"] = !!fd.get("att"); if (isKeeper()) { u["items/" + i.id + "/unid"] = String(fd.get("unid") || "") || null; if (i.unid && !fd.get("unid") && i.idNotes) { u["items/" + i.id + "/notes"] = i.idNotes; u["items/" + i.id + "/idNotes"] = null; } } }
+    const u = {}; for (const i of items) { if (i.at && i.at.startsWith("pc:")) keptUpdate(i, fd.get("worn") ? "carried" : (i.loc === "carried" ? homeLoc(i) : i.loc || homeLoc(i)), u); else u["items/" + i.id + "/worn"] = !!fd.get("worn"); u["items/" + i.id + "/important"] = !!fd.get("imp"); u["items/" + i.id + "/attune"] = !!fd.get("att"); if (isKeeper()) { u["items/" + i.id + "/unid"] = String(fd.get("unid") || "") || null; if (i.unid && !fd.get("unid") && i.idNotes) { u["items/" + i.id + "/notes"] = i.idNotes; u["items/" + i.id + "/idNotes"] = null; } } }
     if (isKeeper() && items.some(i => i.unid) && !fd.get("unid")) for (const i of items.filter(i => i.unid)) store.commit({}, { log: { kind: "identify", text: say("inv.identified", { shown: i.unid, real: i.name }) } });
     const att = store.all("items").filter(x => x.attune && !items.find(i => i.id === x.id) && items[0] && x.at === items[0].at).length + (fd.get("att") ? items.length : 0);
     if (att > 3) return toast("Only three things can be attuned at once.");
@@ -695,6 +1320,8 @@ function runFlow(ctx, f, pid) {
 }
 async function dawnAfter(ctx) {
   if (!ctx.__placesWoke) return;
+  // A night soaked through is over; tomorrow night things dry again unless the Keeper says otherwise
+  for (const pid of ctx.__placesWoke) if (wxOf(pid).night) ctx.set("places/" + pid + "/wx/night", null);
   // Party-level flows run once per new day.
   if (ctx.newDay) for (const f of store.all("flows").filter(f => !f.place && !f.paused)) runFlow(ctx, f, null);
   // Wages for the paid crew at the places that woke, from the Party Chest.
@@ -724,7 +1351,29 @@ register({
   routes: { inv: (arg, el) => arg ? invPage(arg, el) : invHome(arg, el), debts: debtsPage, flows: flowsPage, port: portPage },
   dawnPlace: [(ctx, pid) => { (ctx.__placesWoke = ctx.__placesWoke || []).push(pid); }, dawnFlows],
   dawnAfter: [dawnAfter],
-  dawnPerson: [dawnCarried],
+  dawnPerson: [dawnDry, dawnRations, dawnCarried],
   placeParts: [pid => [...store.all("items").filter(i => i.at === "chest:" + pid).map(i => "items/" + i.id), "purses/chest-" + pid, ...store.all("flows").filter(f => f.place === pid).map(f => "flows/" + f.id)]],
-  start: loadCatalog,
+  start: () => { loadCatalog(); store.subscribe(watchPiles); },
+  migrate(d, v) {
+    if (!d.items) return d;
+    // Version 2: "Carried" means worn or wielded. Things a character held loose move to the backpack.
+    if (v < 2) for (const i of Object.values(d.items)) {
+      if (!i || typeof i !== "object" || !String(i.at || "").startsWith("pc:")) continue;
+      if (i.worn) i.loc = "carried"; else if (!i.loc || i.loc === "carried") i.loc = "backpack";
+    }
+    // Version 3: the ship's chest and things left ashore are both "stowed" (it goes where you go), and
+    // what was in "the oilskin bag" goes inside the owner's own oilskin bag.
+    if (v < 3) {
+      const all = Object.entries(d.items).filter(([, i]) => i && typeof i === "object");
+      for (const [, i] of all) if (i.loc === "sea chest aboard" || i.loc === "ashore") i.loc = "stowed";
+      for (const [, i] of all) {
+        if (i.loc !== "oilskin bag") continue;
+        const bag = all.find(([, b]) => b.at === i.at && /oilskin bag/i.test(b.name || "") && b.loc !== "oilskin bag");
+        if (bag) { i.in = bag[0]; i.loc = bag[1].loc || "backpack"; } else i.loc = "backpack";
+        i.worn = false;
+      }
+    }
+    return d;
+  },
 });
+export const _inv = { isContainer, wearKind, consumable, canKeep, canPutIn, keptUpdate, putInUpdate, handOver, holdsOf, protOf, sizeOf, soakOf, used };

@@ -104,10 +104,10 @@ Wages are per day. Food isn't included.
 
 | Hireling | Price |
 | --- | --- |
-| Laborer | 20 SH |
-| Ordinary sailor | 20 SH |
-| Able sailor (proficient with water vehicles) | 40 SH |
-| Marine (armed and armored for boarding and defense) | 60 SH |
+| Laborer | 30 SH |
+| Ordinary sailor | 30 SH |
+| Able sailor (proficient with water vehicles) | 60 SH |
+| Marine (armed and armored for boarding and defense) | 80 SH |
 | Specialist (gunner, carpenter, cook, surgeon) | 100 SH |
 | Navigator | 150 SH |
 | Captain | 200 SH |

@@ -4,6 +4,7 @@
    data/people/{id}  { row, place, name?, no, food, water, ash, nsp, re, rd, con, adv, ex, link? }
                       link = { type: "pc"|"card", id }  one shared record with a sheet or crew card
    Everyone keeps their own food, water, ticks and exhaustion, even inside a crowd. */
+import { wxOf } from "./weather.js";
 import { register } from "../core/registry.js";
 import { store } from "../core/store.js";
 import { $, esc, uid, cap } from "../core/util.js";
@@ -20,7 +21,8 @@ export const KIND_NAME = { ship: "Ship", store: "Storehouse", ashore: "Ashore" }
 export const places = () => store.all("places").sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(b.name));
 export const place = id => { const p = store.get("places/" + id); return p ? Object.assign(p, { id }) : null; };
 export const rowsAt = pid => store.all("rows").filter(r => r.place === pid).sort((a, b) => (a.order || 0) - (b.order || 0));
-export const peopleAt = pid => store.all("people").filter(p => p.place === pid);
+/* Everyone at a place, in the order of the bunks (the order set on the Bunks page, used everywhere). */
+export const peopleAt = pid => { const ord = {}; for (const r of store.all("rows")) if (r.place === pid) ord[r.id] = r.order || 0; return store.all("people").filter(p => p.place === pid).sort((a, b) => ((ord[a.row] ?? 1e9) - (ord[b.row] ?? 1e9)) || ((a.no || 0) - (b.no || 0))); };
 export const peopleIn = rid => store.all("people").filter(p => p.row === rid).sort((a, b) => (a.no || 0) - (b.no || 0));
 export const linkedTo = (type, id) => store.all("people").find(p => p.link && p.link.type === type && p.link.id === id) || null;
 /* A row of one carries the name on the row; in a crowd each member may have their own, else "Hired hand 3". */
@@ -134,7 +136,11 @@ export function crewAboard(pid) {
   const able = ps.filter(p => roleOf(p) === "bonus");
   const own = ps.filter(p => roleOf(p) === "own").length;
   const pl = place(pid) || {}, max = pl.maxCrew || 0;
-  const usable = max ? Math.max(0, Math.min(able.length, max - pcs.length - own)) : able.length;
+  // In the cold, a hand with nothing warm (people/{id}/dress = "none") is half a hand; in extreme cold, none
+  const temp = wxOf(pid).temp, cold = temp === "cold" || temp === "extreme cold";
+  const weight = p => !cold || (p.dress || "warm") !== "none" ? 1 : temp === "cold" ? 0.5 : 0;
+  const ableW = Math.floor(able.reduce((a, p) => a + weight(p), 0)), chilled = able.filter(p => weight(p) < 1).length;
+  const usable = max ? Math.max(0, Math.min(ableW, max - pcs.length - own)) : ableW;
   const bonus = pcs.length ? Math.floor(usable / pcs.length) : 0;
   // The players may split the bonus unevenly (pl.cbSplit = { "pc:<sheet id>": n }); it can't hand out more than there is
   const keys = pcs.map(p => "pc:" + p.link.id), split = pl.cbSplit || null;
@@ -144,7 +150,7 @@ export function crewAboard(pid) {
     if (tot <= usable) { per = want; given = tot; uneven = true; }
   }
   const of = k => per[k] || 0;
-  return { pcs: pcs.length, able: able.length, own, usable, bonus, per, of, uneven, leftover: usable - given, max, over: max && (pcs.length + able.length + own) > max };
+  return { pcs: pcs.length, able: able.length, chilled, temp, own, usable, bonus, per, of, uneven, leftover: usable - given, max, over: max && (pcs.length + able.length + own) > max };
 }
 
 /* ---------------- Pages ---------------- */
@@ -201,6 +207,19 @@ function roleChip(ps) {
   if (kinds.length === 1) return `<span class="chip role-${kinds[0]}">${ROLE_CHIP[kinds[0]]}</span>`;
   return kinds.map(k => `<span class="chip role-${k}">${rs.filter(r => r === k).length} ${ROLE_CHIP[k]}</span>`).join("");
 }
+/* In a fight at sea, as a dropdown right on the bunk; and in the cold, how warmly the crew are dressed. */
+function roleSel(ps, attr) {
+  const rs = ps.map(roleOf).filter(r => r !== "pc"); if (!rs.length) return "";
+  const kinds = [...new Set(rs)], cur = kinds.length === 1 ? kinds[0] : "";
+  return ` <select class="rolesel role-${cur || "mixed"}" data-b="role" ${attr} title="In a fight at sea">${cur ? "" : `<option value="" selected>${kinds.map(k => rs.filter(r => r === k).length + " " + ROLE_CHIP[k]).join(", ")}</option>`}${Object.entries(ROLE_CHIP).map(([k, n]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+}
+const DRESS = { none: "nothing warm", warm: "dressed warm", cold: "cold-weather gear" };
+function dressSel(ps, attr, pid) {
+  const t = wxOf(pid).temp; if (t !== "cold" && t !== "extreme cold") return "";
+  const crew = ps.filter(p => roleOf(p) !== "pc"); if (!crew.length) return "";
+  const ds = [...new Set(crew.map(p => p.dress || "warm"))], cur = ds.length === 1 ? ds[0] : "";
+  return ` <select class="rolesel" data-b="dress" ${attr} title="In the cold, a hand with nothing warm is half a hand for the Crew Bonus; in extreme cold, none">${cur ? "" : `<option value="" selected>mixed</option>`}${Object.entries(DRESS).map(([k, n]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+}
 function chipsOf(p, pid, inGroup) {
   const c = [];
   if (p.flux) c.push(`<span class="chip dis">Bilge Flux${p.fluxLv ? `, ${p.fluxLv} from it` : ""}</span>`);
@@ -213,7 +232,7 @@ function chipsOf(p, pid, inGroup) {
   if ((p.re || p.rd) && !inGroup) c.push(`<span class="chip">Larder rolls ${p.re && p.rd ? "all saves" : p.re ? "exhaustion" : "disease"}</span>`);
   if (p.rested === false) c.push(`<span class="chip">Kept the watch</span>`);
   if ((p.ex || 0) >= 6) c.push(`<span class="chip dis">Six levels</span>`);
-  if (inGroup && roleOf(p) !== "pc") c.push(`<span class="chip role-${roleOf(p)}">${ROLE_CHIP[roleOf(p)]}</span>`);
+  if (inGroup && roleOf(p) !== "pc") c.push(roleSel([p], `data-pid="${esc(p.id)}"`) + dressSel([p], `data-pid="${esc(p.id)}"`, pid));
   if (p.link) c.push(p.link.type === "pc" ? `<a class="chip good" href="#/sheet/${esc(p.link.id)}">sheet</a>` : `<a class="chip" href="#/card/${esc(p.link.id)}">card</a>`);
   return c.length ? `<div class="chips">${c.join("")}</div>` : "";
 }
@@ -231,7 +250,7 @@ export function drawBunks(el, pid, opts = {}) {
   const rows = rowsAt(pid).map(r => ({ r, ps: peopleIn(r.id) })).filter(x => x.ps.length);
   const everyone = rows.flatMap(x => x.ps);
   const allAsh = everyone.length && everyone.every(p => p.ash);
-  let h = `<div class="row bunkbar"><button class="sm primary-sm" data-bk="add">${ash ? "Someone Arrives" : "Take Aboard"}</button><button class="sm" data-bk="crowd">A Crowd</button>${rows.length ? `<button class="sm" data-bk="ashore">${allAsh ? (ash ? "All Eat From Stores" : "All Back Aboard") : st || ash ? "All Fed Outside" : "Whole Crew Ashore"}</button>` : ""}<span class="note" style="margin-left:auto">Top of the list eats first.</span></div>`;
+  let h = `<div class="row bunkbar"><button class="sm primary-sm" data-bk="add">${ash ? "Someone Arrives" : "Take Aboard"}</button><button class="sm" data-bk="crowd">A Crowd</button>${rows.some(r => peopleIn(r.id).some(p => !(p.link && p.link.type === "pc"))) ? `<button class="sm" data-bk="buycrew" title="Buy gear for a crew member's sea bag">Buy for the crew</button>` : ""}${rows.length ? `<button class="sm" data-bk="ashore">${allAsh ? (ash ? "All Eat From Stores" : "All Back Aboard") : st || ash ? "All Fed Outside" : "Whole Crew Ashore"}</button>` : ""}<span class="note" style="margin-left:auto">Top of the list eats first.</span></div>`;
   if (!rows.length) h += `<p class="note">No one is ${st ? "kept here" : ash ? "staying here" : "aboard"}. Take someone aboard to give them a bunk.</p>`;
   h += `<div class="bunks">`;
   rows.forEach(({ r, ps }, ri) => {
@@ -242,9 +261,9 @@ export function drawBunks(el, pid, opts = {}) {
     const exs = ps.map(p => p.ex || 0), lo = Math.min(...exs), hi = Math.max(...exs);
     const gchips = one ? chipsOf(p0, pid) : (() => { const c = []; for (const k of Object.keys(DISN)) { const n = ps.filter(p => p[k]).length; if (n) c.push(`<span class="chip dis">${n} with ${DISN[k]}</span>`); } const a = ps.filter(p => p.ash).length; if (a) c.push(`<span class="chip ash">${a === ps.length ? "Fed elsewhere" : a + " fed elsewhere"}</span>`); if (r.template) c.push(`<span class="chip">${esc(r.template)}${r.paid ? ", paid at dawn" : ""}</span>`); return c.length ? `<div class="chips">${c.join("")}</div>` : ""; })();
     const id1 = one ? `data-pid="${esc(p0.id)}"` : rid;
-    h += `<div class="bunk${ps.some(sick) ? " sick" : ""}${one ? " one" : ""}${one && OPEN_P.has(p0.id) ? " tk" : ""}" ${rid}><div class="bmain">
+    h += `<div class="bunk${ps.some(sick) ? " sick" : ""}${one ? " one" : ""}${one && OPEN_P.has(p0.id) ? " tk" : ""}" ${rid} draggable="true" title="Drag to change the order"><div class="bmain">
       <div class="ord"><button class="ar" data-bk="up" ${rid} ${ri ? "" : "disabled"} aria-label="Up">&#9650;</button><button class="ar" data-bk="down" ${rid} ${ri < rows.length - 1 ? "" : "disabled"} aria-label="Down">&#9660;</button></div>
-      <div class="who">${esc(one ? personName(p0, r) : r.name)}${one ? ` <button class="linkish tkbtn" data-bk="popen" data-pid="${esc(p0.id)}">${OPEN_P.has(p0.id) ? "&#9662; ticks" : "&#9656; ticks"}</button>` : ` <span class="cnt">&times; ${ps.length}</span>`}${roleChip(ps)}${gchips}</div>
+      <div class="who">${esc(one ? personName(p0, r) : r.name)}${one ? ` <button class="linkish tkbtn" data-bk="popen" data-pid="${esc(p0.id)}">${OPEN_P.has(p0.id) ? "&#9662; ticks" : "&#9656; ticks"}</button>` : ` <span class="cnt">&times; ${ps.length}</span>`}${roleSel(ps, id1)}${dressSel(ps, id1, pid)}${gchips}</div>
       <label class="f"><span class="lbl">Food</span>${sel("food", p0.food, id1, !one && !same("food"))}</label>
       <label class="w"><span class="lbl">Water</span>${sel("water", p0.water, id1, !one && !same("water"))}</label>
       <label class="x"><span class="lbl">Exh</span>${one ? `<input type="number" data-b="ex" ${id1} min="0" max="6" value="${p0.ex || 0}">` : `<span class="mixed">${lo === hi ? lo : lo + " to " + hi}</span>`}</label>
@@ -273,12 +292,35 @@ export function drawBunks(el, pid, opts = {}) {
   el.querySelectorAll("input[data-ind]").forEach(x => x.indeterminate = true);
   el.onclick = e => onBunkClick(e, pid, el);
   el.onchange = e => onBunkChange(e, pid);
+  // Drag a bunk to its place in the list: the order everyone is fed in, and shown in, everywhere
+  let dragging = null;
+  el.ondragstart = e => { const b = e.target.closest && e.target.closest(".bunk[data-rid]"); if (!b || /^(INPUT|SELECT|BUTTON|TEXTAREA)$/.test(e.target.tagName)) return; dragging = b.dataset.rid; b.classList.add("dragging"); try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragging); } catch (x) { } };
+  el.ondragover = e => { if (!dragging) return; const b = e.target.closest && e.target.closest(".bunk[data-rid]"); if (!b) return; e.preventDefault(); el.querySelectorAll(".bunk.dropat").forEach(x => x.classList.remove("dropat")); if (b.dataset.rid !== dragging) b.classList.add("dropat"); };
+  el.ondragend = () => { dragging = null; el.querySelectorAll(".bunk.dragging,.bunk.dropat").forEach(x => x.classList.remove("dragging", "dropat")); };
+  el.ondrop = e => {
+    const b = e.target.closest && e.target.closest(".bunk[data-rid]"), from = dragging; dragging = null;
+    el.querySelectorAll(".bunk.dragging,.bunk.dropat").forEach(x => x.classList.remove("dragging", "dropat"));
+    if (!b || !from || b.dataset.rid === from) return; e.preventDefault();
+    reorderRows(pid, from, b.dataset.rid);
+  };
+}
+/* Move one bunk row to where another stands, the rest closing up around it. */
+export function reorderRows(pid, fromRid, toRid) {
+  const rows = rowsAt(pid).filter(r => peopleIn(r.id).length), i = rows.findIndex(r => r.id === fromRid), j = rows.findIndex(r => r.id === toRid);
+  if (i < 0 || j < 0 || i === j) return;
+  const list = rows.slice(), [mv] = list.splice(i, 1); list.splice(j, 0, mv);
+  const u = {}; list.forEach((r, n) => { if ((r.order || 0) !== n + 1) u["rows/" + r.id + "/order"] = n + 1; });
+  return store.commit(u, { label: "the order of the bunks" });
 }
 function onBunkClick(e, pid, el) {
   const b = e.target.closest("[data-bk]"); if (!b) return;
   const rid = b.dataset.rid, id = b.dataset.pid, k = b.dataset.bk;
   if (k === "add") return addOneDialog(pid);
   if (k === "crowd") return addCrowdDialog(pid);
+  if (k === "buycrew") {
+    const crew = rowsAt(pid).filter(r => peopleIn(r.id).some(p => !(p.link && p.link.type === "pc")));
+    return ask(`<h2>Buy for the Crew</h2><div class="grid"><label>Whose sea bag</label><select name="r">${crew.map(r => { const ps = peopleIn(r.id); return `<option value="${esc(r.id)}">${esc(ps.length === 1 ? personName(ps[0], r) : r.name)}</option>`; }).join("")}</select></div>`, async fd => { const I = await import("./inventory.js"); setTimeout(() => I.buyFor("crew:" + fd.get("r")), 0); }, "Next");
+  }
   if (k === "ashore") { const ps = peopleAt(pid), all = ps.every(p => p.ash); const u = {}; for (const p of ps) u["people/" + p.id + "/ash"] = !all; return store.commit(u, { label: all ? "everyone back aboard" : "everyone fed elsewhere" }); }
   if (k === "up" || k === "down") {
     const rows = rowsAt(pid).filter(r => peopleIn(r.id).length), i = rows.findIndex(r => r.id === rid), j = i + (k === "up" ? -1 : 1);
@@ -300,6 +342,8 @@ function onBunkChange(e, pid) {
   let six = [];
   for (const id of ids) {
     const p = store.get("people/" + id) || {}, P = "people/" + id + "/";
+    if (k === "role") { if (!v) return; if (roleOf(Object.assign({ id }, p)) === "pc") continue; u[P + "role"] = v; if (p.link && p.link.type === "card") { const c = store.get("cards/" + p.link.id) || {}; if (!!c.outOfAction !== (v === "out")) u["cards/" + p.link.id + "/outOfAction"] = v === "out"; } continue; }
+    if (k === "dress") { if (!v) return; if (roleOf(Object.assign({ id }, p)) === "pc") continue; u[P + "dress"] = v === "warm" ? null : v; continue; }
     if (k === "food" || k === "water") { if (!v) return; u[P + k] = v; }
     else if (k === "ex") { const n = Math.max(0, Math.min(6, parseInt(v) || 0)); u[P + "ex"] = n; if (n >= 6 && (p.ex || 0) < 6) six.push(Object.assign({}, p, { id })); }
     else if (k === "sp") u[P + "nsp"] = v ? null : true;
@@ -316,6 +360,7 @@ function bunkMenu(pid, rid, id) {
   const row = store.get("rows/" + rid); if (!row) return;
   const ps = peopleIn(rid), one = ps.length === 1;
   const opts = [];
+  if (!ps.every(q => q.link && q.link.type === "pc")) opts.push(["bag", "Sea bag"]);
   if (id) opts.push(["name", "Name"], ["con", "Con save and advantage"], ["split", "Split off"], ["move", "Move to another place"], ["leave", "Leave"]);
   else if (one) opts.push(["rename", "Rename"], ["con", "Con save and advantage"], ["move", "Move to another place"], ["combine", "Combine with another row"], ["leave", "Leave"]);
   else opts.push(["rename", "Rename the group"], ["more", "Take more aboard"], ["role", "Crew role and wages"], ["move", "Move how many"], ["combine", "Combine with another row"], ["leave", "Leave how many"]);
@@ -325,6 +370,7 @@ function bunkMenu(pid, rid, id) {
   const h = ask(`<h2>${esc(id ? personName(p, row) : one ? personName(ps[0], row) : row.name)}</h2><div class="choices">${opts.map(([v, t]) => `<button type="submit" class="choice" value="x-${v}">${esc(t)}</button>`).join("")}</div>`, () => { }, "Close", { noCancel: true });
   h.pop.querySelectorAll(".choices button").forEach(b => b.onclick = ev => {
     ev.preventDefault(); h.close(); const v = b.value.slice(2);
+    if (v === "bag") { location.hash = "#/inv/crew:" + rid; return; }
     if (v === "name" || v === "rename") renameDialog(pid, rid, id);
     else if (v === "con") conDialog(p.id);
     else if (v === "split") splitOff(pid, id);
@@ -455,7 +501,7 @@ function placePage(pid, el) {
   const pl = place(pid);
   if (!pl) { el.innerHTML = `<div class="card"><p class="note">That place isn't on the register.</p></div>`; return; }
   const cb = crewAboard(pid);
-  const crewLine = pl.kind === "ship" ? `<p class="crewchk ${cb.over ? "short" : ""}">PCs aboard: <b>${cb.pcs}</b>. Able crew: <b>${cb.able}</b>${cb.max ? ` (most this ship carries: ${cb.max})` : ""}. <b>Crew Bonus +${cb.bonus}</b>${cb.leftover ? `, with ${cb.leftover} hand${cb.leftover === 1 ? "" : "s"} acting on their own` : ""}.${cb.over ? " She carries more crew than she's made for; the extra hands don't count." : ""}</p>` : "";
+  const crewLine = pl.kind === "ship" ? `<p class="crewchk ${cb.over ? "short" : ""}">Aboard: <b>${cb.pcs}</b> PC${cb.pcs === 1 ? "" : "s"}, <b>${cb.able}</b> hand${cb.able === 1 ? "" : "s"} in the Crew Bonus${cb.own ? `, ${cb.own} acting on their own` : ""}.${cb.chilled ? ` ${cb.chilled} of the hands ${cb.chilled === 1 ? "has" : "have"} nothing warm in the ${cb.temp}, and count${cb.chilled === 1 ? "s" : ""} for ${cb.temp === "cold" ? "half" : "nothing"}.` : ""}${cb.max ? ` She has room to crew ${cb.max}, PCs and those on their own included, so <b>${cb.usable}</b> of the hands count.` : ""} <b>Crew Bonus +${cb.bonus}</b> each${cb.leftover ? `, with ${cb.leftover} hand${cb.leftover === 1 ? "" : "s"} over` : ""}.${cb.over ? " She carries more crew than she's made for; the extra hands don't count." : ""}</p>` : "";
   if (!el.querySelector || el.dataset.place !== pid || !el.querySelector("#bunkHere")) {
     el.dataset.place = pid;
     el.innerHTML = `<div class="card"><div class="titlerow"><h2 id="plName"></h2><span class="tag">${KIND_NAME[pl.kind] || ""}</span></div><div id="plTop"></div>
