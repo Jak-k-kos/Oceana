@@ -2,7 +2,7 @@
    data/places/{id}/wx  { temp, sky, lvl, wind, dir, night }
      temp: "extreme heat" | "hot" | "mild" | "cold" | "extreme cold"   (mild if never set)
      sky:  "clear" | "cloud" | "rain" | "snow", with lvl "light" | "medium" | "heavy"
-     wind: "dead" | "light" | "medium" | "heavy", dir: "N" | "NE" | ... (where it blows from)
+     wind: "dead" | "light" | "medium" | "heavy", dir: "N" | "NE" | ... (the way it blows, as Owlbear's weather arrows show it)
      night: true when a storm keeps everyone soaked through the night (nothing dries at dawn)
    The penalties come from the Weather table in House Rules, read from the site, so the numbers can be
    changed in the vault alone. The table below is only the fallback until the site is read. */
@@ -15,6 +15,8 @@ export const SKIES = ["clear", "cloud", "rain", "snow"];
 export const LEVELS = ["light", "medium", "heavy"];
 export const WINDS = ["dead", "light", "medium", "heavy"];
 export const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+/* Arrows for the way the wind blows, N being up the map */
+export const ARROW = { N: "\u2191", NE: "\u2197", E: "\u2192", SE: "\u2198", S: "\u2193", SW: "\u2199", W: "\u2190", NW: "\u2196" };
 const cap = s => String(s || "").replace(/\b\w/g, c => c.toUpperCase());
 
 let TABLE = {
@@ -83,7 +85,7 @@ export const waterFor = pid => rowFor(wxOf(pid).temp).water || 1;
 export function wxLine(pid) {
   const w = wxOf(pid), bits = [cap(w.temp)];
   if (w.sky === "rain" || w.sky === "snow") bits.push(`${w.lvl} ${w.sky}`); else if (w.sky === "cloud") bits.push(w.lvl === "heavy" ? "overcast" : w.lvl === "medium" ? "cloudy" : "a few clouds");
-  bits.push(w.wind === "dead" ? "no wind" : `wind ${w.wind} from the ${w.dir}`);
+  bits.push(w.wind === "dead" ? "no wind" : `wind ${w.wind}, blowing ${w.dir} ${ARROW[w.dir] || ""}`.trim());
   return bits.join(", ");
 }
 /* The Owlbear Weather extension's numbers for the same weather. */

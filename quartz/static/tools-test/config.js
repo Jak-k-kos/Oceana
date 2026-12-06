@@ -22,6 +22,6 @@ export const LOCAL_KEY = "oceana-tools-db" + (TEST_COPY ? "-test" : "");
 /* The data's own version. A newer tool meeting older data upgrades it at start. */
 export const DATA_VERSION = 3;
 /* Which update of the tools this is: a page left open notices when the site has a newer one. */
-export const TOOLS_VERSION = 23;
+export const TOOLS_VERSION = 24;
 /* Where the site lives, worked out from this file's own address (…/static/tools/). */
 export const SITE_BASE = new URL("../../", import.meta.url).href;

@@ -14,7 +14,7 @@ import { places, place, peopleAt, personName, linkedTo, crewAboard, roleOf, ROLE
 import { sheetOf, ABIL, ABIL_NAME, SKILLS, mod, prof, saveBonus, skillBonus, passive, initiative, slotMax, pact, saveDCOf, personOf, keeperRefresh, shortRestDialog, CONDITIONS } from "./sheet.js";
 import { addCoins, soakPeople, clothesForAll, packFor, searchBodies, itemsAt } from "./inventory.js";
 import { dawnDialog } from "./dawn.js";
-import { wxOf, wxLine, TEMPS, SKIES, LEVELS, WINDS, DIRS } from "./weather.js";
+import { wxOf, wxLine, TEMPS, SKIES, LEVELS, WINDS, DIRS, ARROW } from "./weather.js";
 
 const sgn = n => (n >= 0 ? "+" : "") + n;
 /* The party in the bunks' order: place by place as the Register lists them, each in its bunk order;
@@ -131,13 +131,13 @@ function wxTableHtml() {
   const all = `<tr class="wxall" data-wxall="1"><td><b>Everywhere</b><div class="mini">Set one part for every ship and port at once</div></td>
       <td data-l="Temperature"><select data-wa="temp"><option value="">-</option>${opt(TEMPS, "")}</select></td>
       <td data-l="Sky"><select data-wa="sky"><option value="">-</option>${opt(SKIES, "")}</select> <select data-wa="lvl"><option value="">-</option>${opt(LEVELS, "")}</select></td>
-      <td data-l="Wind"><select data-wa="wind"><option value="">-</option>${opt(WINDS, "")}</select> <select data-wa="dir"><option value="">-</option>${DIRS.map(d => `<option>${d}</option>`).join("")}</select></td><td></td></tr>`;
+      <td data-l="Wind"><select data-wa="wind"><option value="">-</option>${opt(WINDS, "")}</select> <select data-wa="dir"><option value="">-</option>${DIRS.map(d => `<option value="${d}">${ARROW[d]} ${d}</option>`).join("")}</select></td><td></td></tr>`;
   return `<div class="tablewrap"><table class="wxt"><thead><tr><th>Where</th><th>Temperature</th><th>Sky</th><th>Wind</th><th>Chests</th></tr></thead><tbody>${ps.length > 1 ? all : ""}${ps.map(p => {
     const w = wxOf(p.id), ship = p.kind === "ship";
     return `<tr data-wxp="${esc(p.id)}"><td><b>${esc(p.name)}</b><div class="mini">${esc(wxLine(p.id))}</div></td>
       <td data-l="Temperature"><select data-w="temp">${opt(TEMPS, w.temp)}</select></td>
       <td data-l="Sky"><select data-w="sky">${opt(SKIES, w.sky)}</select>${w.sky !== "clear" ? ` <select data-w="lvl">${opt(LEVELS, w.lvl)}</select>` : ""}</td>
-      <td data-l="Wind"><select data-w="wind">${opt(WINDS, w.wind)}</select>${w.wind !== "dead" ? ` <select data-w="dir">${DIRS.map(d => `<option ${w.dir === d ? "selected" : ""}>${d}</option>`).join("")}</select>` : ""}</td>
+      <td data-l="Wind"><select data-w="wind">${opt(WINDS, w.wind)}</select>${w.wind !== "dead" ? ` <select data-w="dir" title="The way it blows, as Owlbear shows it">${DIRS.map(d => `<option value="${d}" ${w.dir === d ? "selected" : ""}>${ARROW[d]} ${d}</option>`).join("")}</select>` : ""}</td>
       <td data-l="Chests"><div class="row">${ship ? `<button class="sm" data-chest="struck" title="The hull is struck: the hold's stores step down, and stowed gear aboard counts as caught in spray">Struck hull</button><button class="sm danger" data-chest="swamped" title="The hold floods or she capsizes: stowed gear aboard goes under">Swamped</button>` : `<button class="sm" data-chest="flooded" title="Storm surge or a leaking roof: stowed gear here counts as caught in spray">Flooded</button><button class="sm danger" data-chest="swept" title="A great wave: stowed gear here goes under">Swept away</button>`}</div>
         <label class="inline mini"><input type="checkbox" data-w="night" ${w.night ? "checked" : ""}> soaked all night (nothing dries at dawn)</label></td></tr>`;
   }).join("")}</tbody></table></div><p class="mini">The players see each place's weather by the date. Penalties follow House Rules' Weather table, by what each character wears.</p>`;

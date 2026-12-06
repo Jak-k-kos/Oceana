@@ -395,7 +395,8 @@ function wildShape(s, c) {
 const SORT_KEY = "oceana-tools-skill-sort";
 const bySkillAbility = () => { try { return localStorage.getItem(SORT_KEY) === "ability"; } catch (e) { return false; } };
 function skillRows(s) {
-  const row = ([k, a, n]) => `<tr><td>${(s.skills || {})[k] === 2 ? "&#9679;&#9679;" : (s.skills || {})[k] ? "&#9679;" : "&#9675;"}</td><td>${n} <span class="mini">(${a})</span></td><td><b>${sgn(skillBonus(s, k))}</b></td></tr>`;
+  const pen = wxPen(s), wx = k => pen && WX_SKILLS.includes(k) ? ` <span class="chip dis" title="The weather, for how they're dressed">${pen} weather</span>` : "";
+  const row = ([k, a, n]) => `<tr><td>${(s.skills || {})[k] === 2 ? "&#9679;&#9679;" : (s.skills || {})[k] ? "&#9679;" : "&#9675;"}</td><td>${n} <span class="mini">(${a})</span>${wx(k)}</td><td><b>${sgn(skillBonus(s, k))}</b></td></tr>`;
   if (!bySkillAbility()) return SKILLS.map(row).join("");
   return ABIL.map(a => { const sk = SKILLS.filter(x => x[1] === a); return sk.length ? `<tr class="grp"><th colspan="3">${esc(ABIL_NAME[a])}</th></tr>` + sk.map(row).join("") : ""; }).join("");
 }
@@ -444,7 +445,7 @@ function mainTab(s, el, { p, ex, exp, lowHp }) {
   const acW = armorClass(s);
   if (acW && (acW.ac !== s.ac || !!acW.sinks !== !!s.sinks || acW.note !== s.acNote)) store.commit({ ["sheets/" + s.id + "/ac"]: acW.ac, ["sheets/" + s.id + "/acNote"]: acW.note, ["sheets/" + s.id + "/sinks"]: acW.sinks }, { undo: false, label: "armor class" });
   el.innerHTML = `
-    <div class="abil">${ABIL.map(a => `<div class="stat"><b>${sgn(mod(s.scores[a]))}</b><span>${ABIL_NAME[a]} ${s.scores[a]}</span><span class="mini">save ${sgn(saveBonus(s, a))}${(s.saves || {})[a] ? " &#9679;" : ""}</span></div>`).join("")}</div>
+    <div class="abil">${ABIL.map(a => `<div class="stat"><b>${sgn(mod(s.scores[a]))}</b><span>${ABIL_NAME[a]} ${s.scores[a]}</span><span class="mini">save ${sgn(saveBonus(s, a))}${(s.saves || {})[a] ? " &#9679;" : ""}${a === "dex" && wxPen(s) ? ` <span class="dis" title="The weather, for how they're dressed">(${wxPen(s)} weather)</span>` : ""}</span></div>`).join("")}</div>
     <div class="stats">
       <div class="stat"><b>${acW ? acW.ac : s.ac != null ? s.ac : "-"}</b><span>Armor Class${acW ? ` (${esc(acW.note)})` : s.acNote ? ` (${esc(s.acNote)})` : ""}${(acW ? acW.sinks : s.sinks) ? `<br><span class="warn">Sinks or Swim</span>` : acW && acW.swimDis ? `<br><span class="mini">disadvantage to swim</span>` : ""}</span></div>
       <div class="stat"><b>${sgn(initiative(s))}</b><span>Initiative</span></div>
