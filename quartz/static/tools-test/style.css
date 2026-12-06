@@ -347,3 +347,4 @@ details.dawnx summary{cursor:pointer;font-size:.9em;color:var(--muted)}
   table.wxt td{display:block;border:0;padding:3px 0}
   table.wxt td[data-l]::before{content:attr(data-l);display:inline-block;min-width:7.5em;color:var(--muted);font-size:.85em}
 }
+table.wxt tr.wxall td{border-bottom:2px solid var(--line)}

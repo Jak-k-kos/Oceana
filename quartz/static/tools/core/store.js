@@ -44,7 +44,8 @@ export const store = {
   /* Read a value (a copy, safe to change). */
   get(p) { return clone(getIn(MERGED, p)); },
   /* Every record in a collection, each with its id as .id */
-  all(coll) { const box = getIn(MERGED, coll) || {}; return Object.keys(box).filter(k => box[k] != null).map(k => Object.assign(clone(box[k]), { id: k })); },
+  // Every record in a collection (never the bookkeeping, like a stray "_rev" at the collection's top)
+  all(coll) { const box = getIn(MERGED, coll) || {}; return Object.keys(box).filter(k => box[k] != null && k[0] !== "_").map(k => Object.assign(clone(box[k]), { id: k })); },
   subscribe(f) { listeners.add(f); if (READY) f(MERGED); return () => listeners.delete(f); },
   onConflict(f) { conflictResolver = f; },
   onStatus(f) { statusHook = f; },

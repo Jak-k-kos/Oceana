@@ -199,13 +199,25 @@ export async function boot(loadFeatures) {
   if (!live && !DB.local) setStatus(false, 0);
 }
 async function upgrade(data) {
-  const v = data.meta && data.meta.version || 0;
-  if (v >= DATA_VERSION) return;
-  let d = JSON.parse(JSON.stringify(data || {}));
-  for (const m of registry.migrate) d = m(d, v) || d;
-  d.meta = Object.assign({}, d.meta, { version: DATA_VERSION });
-  const u = {}; for (const k in d) u[k] = d[k];
-  await store.commit(u, { undo: false });
+  const v = data.meta && data.meta.version || 0, u = {};
+  // Tidy: an upgrade once wrote whole collections as if each were one record, which left a "_rev" at
+  // the top of every collection. Those go (they were never records).
+  for (const k in data || {}) if (k !== "meta" && data[k] && typeof data[k] === "object" && "_rev" in data[k]) u[k + "/_rev"] = null;
+  if (v < DATA_VERSION) {
+    const was = JSON.parse(JSON.stringify(data || {}));
+    let d = JSON.parse(JSON.stringify(data || {}));
+    for (const m of registry.migrate) d = m(d, v) || d;
+    // Write back only the records that changed, each as its own record
+    for (const k in d) {
+      if (k === "meta" || !d[k] || typeof d[k] !== "object") continue;
+      const a = was[k] || {};
+      for (const id in d[k]) if (id[0] !== "_" && JSON.stringify(d[k][id]) !== JSON.stringify(a[id])) u[k + "/" + id] = d[k][id];
+      for (const id in a) if (id[0] !== "_" && !(id in d[k])) u[k + "/" + id] = null;
+    }
+    u["meta/version"] = DATA_VERSION;
+  }
+  // A device the ledger won't let tidy (a player's, say) leaves it to the Keeper's, without a word
+  if (Object.keys(u).length) try { await store.commit(u, { undo: false }); } catch (e) { console.warn("[tools] tidy left for the Keeper", e); }
 }
 export { ROOT };
 

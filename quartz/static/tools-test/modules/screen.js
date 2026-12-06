@@ -123,10 +123,16 @@ async function loadDays(ships, el) {
 
 /* ---------------- Weather ---------------- */
 /* Every ship and port: its temperature, sky, wind and direction, and what happens to its chests. */
+let rainAsking = false;
 function wxTableHtml() {
   const ps = places(); if (!ps.length) return "";
   const opt = (list, v) => list.map(x => `<option value="${esc(x)}" ${v === x ? "selected" : ""}>${esc(x[0].toUpperCase() + x.slice(1))}</option>`).join("");
-  return `<div class="tablewrap"><table class="wxt"><thead><tr><th>Where</th><th>Temperature</th><th>Sky</th><th>Wind</th><th>Chests</th></tr></thead><tbody>${ps.map(p => {
+  // Everywhere at once: each box sets that part of the weather for every ship and port
+  const all = `<tr class="wxall" data-wxall="1"><td><b>Everywhere</b><div class="mini">Set one part for every ship and port at once</div></td>
+      <td data-l="Temperature"><select data-wa="temp"><option value="">-</option>${opt(TEMPS, "")}</select></td>
+      <td data-l="Sky"><select data-wa="sky"><option value="">-</option>${opt(SKIES, "")}</select> <select data-wa="lvl"><option value="">-</option>${opt(LEVELS, "")}</select></td>
+      <td data-l="Wind"><select data-wa="wind"><option value="">-</option>${opt(WINDS, "")}</select> <select data-wa="dir"><option value="">-</option>${DIRS.map(d => `<option>${d}</option>`).join("")}</select></td><td></td></tr>`;
+  return `<div class="tablewrap"><table class="wxt"><thead><tr><th>Where</th><th>Temperature</th><th>Sky</th><th>Wind</th><th>Chests</th></tr></thead><tbody>${ps.length > 1 ? all : ""}${ps.map(p => {
     const w = wxOf(p.id), ship = p.kind === "ship";
     return `<tr data-wxp="${esc(p.id)}"><td><b>${esc(p.name)}</b><div class="mini">${esc(wxLine(p.id))}</div></td>
       <td data-l="Temperature"><select data-w="temp">${opt(TEMPS, w.temp)}</select></td>
@@ -404,6 +410,19 @@ function wire(el, ss, cards, ships) {
   $("wxHeavy").onclick = () => pickPcs("Heavy Rain", "As rain and spray, but it soaks through: anything that would be ruined is.", who => soakPeople(who, "heavy"));
   $("wxSoak").onclick = () => pickPcs("Went Under", "Overboard or swimming: everything they carry that isn't in a waterproof container takes what a soaking does to it. Waterproof clothing doesn't help.", who => soakPeople(who, "under"));
   // The weather for each ship and port; rain asks whether to soak those on deck
+  // Everywhere at once
+  el.querySelectorAll("[data-wa]").forEach(c => c.onchange = async () => {
+    const k = c.dataset.wa, v = c.value; if (!v) return;
+    const u = {}; for (const p of places()) { u["places/" + p.id + "/wx/" + k] = v; if (k === "wind" && p.kind === "ship") u["rounds/" + p.id + "/wind"] = v; }
+    await store.commit(u, { undo: false, label: "the weather everywhere" });
+    if ((k === "sky" && v === "rain") || (k === "lvl" && places().some(p => wxOf(p.id).sky === "rain"))) {
+      const who = [...new Set(places().filter(p => wxOf(p.id).sky === "rain").flatMap(p => pcsAt(p.id)))]; if (!who.length) return;
+      const heavy = places().some(p => wxOf(p.id).sky === "rain" && wxOf(p.id).lvl === "heavy");
+      if (rainAsking) closeAll(); rainAsking = true;
+      confirmBox(heavy ? "Heavy Rain Everywhere" : "Rain Everywhere", `Soak everyone out in it? ${heavy ? "Heavy rain ruins what would be ruined." : "Rain only makes things wet until they dry."} You can untick anyone sheltering below on the next step.`, "Soak them",
+        () => { rainAsking = false; pickPcs(heavy ? "Heavy Rain" : "Rain and Spray", "Those out in it.", ids => soakPeople(ids, heavy ? "heavy" : "spray"), who); }, { onCancel: () => { rainAsking = false; } });
+    }
+  });
   el.querySelectorAll("[data-wxp]").forEach(tr => {
     const pid = tr.dataset.wxp;
     tr.querySelectorAll("[data-w]").forEach(c => c.onchange = async () => {
@@ -414,7 +433,10 @@ function wire(el, ss, cards, ships) {
       if ((k === "sky" || k === "lvl") && w.sky === "rain") {
         const who = pcsAt(pid); if (!who.length) return;
         const heavy = w.lvl === "heavy";
-        confirmBox(`${heavy ? "Heavy Rain" : "Rain"} at ${(place(pid) || {}).name || ""}`, `Soak everyone out in it? ${heavy ? "Heavy rain ruins what would be ruined." : "Rain only makes things wet until they dry."} You can untick anyone sheltering below on the next step.`, "Soak them", () => pickPcs(heavy ? "Heavy Rain" : "Rain and Spray", "Those out in it.", ids => soakPeople(ids, heavy ? "heavy" : "spray"), who));
+        if (rainAsking) closeAll();   // one question at a time: the latest weather's
+        rainAsking = true;
+        confirmBox(`${heavy ? "Heavy Rain" : "Rain"} at ${(place(pid) || {}).name || ""}`, `Soak everyone out in it? ${heavy ? "Heavy rain ruins what would be ruined." : "Rain only makes things wet until they dry."} You can untick anyone sheltering below on the next step.`, "Soak them",
+          () => { rainAsking = false; pickPcs(heavy ? "Heavy Rain" : "Rain and Spray", "Those out in it.", ids => soakPeople(ids, heavy ? "heavy" : "spray"), who); }, { onCancel: () => { rainAsking = false; } });
       }
     });
     tr.querySelectorAll("[data-chest]").forEach(b => b.onclick = () => {
