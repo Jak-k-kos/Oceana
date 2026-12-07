@@ -296,6 +296,7 @@ function shipPage(pid, el) {
 
   <div class="card"><h3>Fire</h3>
     ${weapons.length ? `<p class="mini">One card for each gun. Pick who's on it; the attack bonus is worked out for them and can be changed. A PC's Crew Bonus fires that many of the same gun with it.</p><div class="guncards">${weapons.map((w, i) => gunCard(pid, w, i, weapons, acts, cb, r)).join("")}</div>` : `<p class="note">No ship weapons are written in her stat block yet.</p>`}
+    ${fired.length || Object.keys(r.gunsFired || {}).length ? `<div class="row">${fired.length ? `<button class="sm" id="fireClear" title="The shots stay in the log">Clear the results</button>` : ""}${Object.keys(r.gunsFired || {}).length && isKeeper() ? `<button class="sm" id="fireReady">Ready every gun</button>` : ""}</div>` : ""}
     ${fired.length ? `<div class="dlist">${fired.map(f => `<div class="drow">${esc(f.text)}</div>`).join("")}</div>` : ""}
   </div>`;
   // The Owlbear tracker reads the Command bonus from here
@@ -305,13 +306,15 @@ function shipPage(pid, el) {
 /* ---------------- Repair: DC 10 Strength or Intelligence, then a Hull Die and a unit of repair stores ---------------- */
 const hdTotal = st => +(String(st.hullDice || "").match(/^(\d+)d/) || [])[1] || 0;
 const hdLeft = pid => Math.max(0, hdTotal(stats(pid)) - (+(place(pid) || {}).hdSpent || 0));
+/* Repair is Strength or Intelligence, their choice: the better of the two unless one was picked. */
+const bestRepair = a => repairBonus(a, "int") > repairBonus(a, "str") ? "int" : "str";
 function repairCard(pid, st, r, acts, cb) {
   const dc = ruleNum("repair", "dc", 10), rs = holdItem(pid, "Repair stores"), es = holdItem(pid, "Emergency stores");
   const nRs = rs ? ammoAboard(pid, rs.id) : 0, nEs = es ? ammoAboard(pid, es.id) : 0;
   const rows = acts.filter(a => a.key !== "hands").map(a => {
-    const x = (r.rep || {})[keyOf(a.key)] || {};
-    return `<tr data-rep="${esc(a.key)}"><td>${esc(a.name)}</td><td><select data-rab><option value="str" ${x.ab !== "int" ? "selected" : ""}>Strength</option><option value="int" ${x.ab === "int" ? "selected" : ""}>Intelligence</option></select></td>
-      <td><input type="number" data-rbonus value="${x.bonus != null ? x.bonus : repairBonus(a, x.ab || "str")}" style="width:58px"></td>
+    const x = (r.rep || {})[keyOf(a.key)] || {}, ab = x.ab || bestRepair(a);
+    return `<tr data-rep="${esc(a.key)}"><td>${esc(a.name)}</td><td><select data-rab><option value="str" ${ab !== "int" ? "selected" : ""}>Strength</option><option value="int" ${ab === "int" ? "selected" : ""}>Intelligence</option></select></td>
+      <td><input type="number" data-rbonus value="${x.bonus != null ? x.bonus : repairBonus(a, ab)}" style="width:58px"></td>
       <td><button class="sm" data-rroll>Roll</button><button class="sm" data-rpass>Passed</button><button class="sm" data-rfail>Failed</button> ${x.out === "p" ? `<span class="chip good">passed${x.roll ? " " + x.roll : ""}</span>` : x.out === "f" ? `<span class="chip bad">failed${x.roll ? " " + x.roll : ""}</span>` : ""}</td></tr>`;
   }).join("");
   return `<p>DC ${dc} Strength or Intelligence (their choice). Not a Crew Action: it mends her at once. A pass spends one of her Hull Dice and 1 unit of repair stores; emergency stores can stand in for the die.</p>
@@ -366,6 +369,8 @@ function wire(pid, el, acts, st, r, fx, cb, weapons) {
   // (Sail stops at her Sail Stations: the first in the list fill them, and the hands take what's left)
   el.querySelectorAll("[data-tickall]").forEach(b => b.onclick = () => { const kind = b.dataset.tickall, u = {}; let room = kind === "sail" && st.stations ? +st.stations : Infinity, short = 0; el.querySelectorAll(`tr[data-kind="${kind}"]`).forEach(tr => { const k = tr.dataset.k, P = kind + "/" + k.replace(/[.#$\[\]/]/g, "_"); const want = k === "hands" ? crewAboard(pid).leftover : 1, take = Math.min(want, Math.max(0, room)); if (want > take) short += want - take; if (!take) { u[P + "/on"] = false; return; } u[P + "/on"] = true; if (k === "hands") u[P + "/n"] = take; room -= take; }); setRound(pid, u); if (short) toast(`She has only ${st.stations} Sail Stations: ${short} more can't sail.`); });
   el.querySelectorAll("[data-untick]").forEach(b => b.onclick = () => { const kind = b.dataset.untick, u = {}; for (const k of Object.keys(R()[kind] || {})) u[kind + "/" + k + "/on"] = false; setRound(pid, u); });
+  if ($("fireClear")) $("fireClear").onclick = () => store.commit({ ["rounds/" + pid + "/fired"]: null }, { label: "clearing the shots" });
+  if ($("fireReady")) $("fireReady").onclick = () => store.commit({ ["rounds/" + pid + "/gunsFired"]: null }, { label: "readying every gun" });
   el.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => { const kind = b.dataset.clear, u = {}; for (const k of Object.keys(R()[kind] || {})) { u[kind + "/" + k + "/out"] = null; u[kind + "/" + k + "/outs"] = null; u[kind + "/" + k + "/roll"] = null; } if (kind === "sail") { u.figure = null; u.hullDieDone = null; } setRound(pid, u); });
   if ($("windFt")) $("windFt").onchange = e => setRound(pid, { windFt: Math.max(0, parseInt(e.target.value) || 0) });
   if ($("windRoll")) $("windRoll").onclick = () => { const ft = rollWindSpeed(R().wind); setRound(pid, { windFt: ft }); toast(`The wind blows at ${ft} ft.`); };
@@ -438,7 +443,7 @@ function wire(pid, el, acts, st, r, fx, cb, weapons) {
       await setRound(pid, { [P + "/out"]: pass ? "p" : "f", [P + "/roll"]: tot || null });
       if (pass) mendDialog(pid, a ? a.name : "Someone"); else logShip(pid, `${a ? a.name : "Someone"} tried to patch her up and couldn't.`);
     };
-    tr.querySelector("[data-rroll]").onclick = () => { const x = (R().rep || {})[keyOf(k)] || {}, b = x.bonus != null ? x.bonus : repairBonus(a, x.ab || "str"), t = rnd(20) + b; done(t >= ruleNum("repair", "dc", 10), t); };
+    tr.querySelector("[data-rroll]").onclick = () => { const x = (R().rep || {})[keyOf(k)] || {}, b = x.bonus != null ? x.bonus : repairBonus(a, x.ab || bestRepair(a)), t = rnd(20) + b; done(t >= ruleNum("repair", "dc", 10), t); };
     tr.querySelector("[data-rpass]").onclick = () => done(true);
     tr.querySelector("[data-rfail]").onclick = () => done(false);
   });

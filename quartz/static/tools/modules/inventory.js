@@ -1248,7 +1248,7 @@ function catTraits(c) {
   if (c.warmth) t.push(WARM_SAY[c.warmth] || c.warmth);
   t.push(catSize(c));
   if (c.prot === "proof") t.push("waterproof"); else if (c.prot === "resist") t.push("water-resistant");
-  if (c.soak) t.push(c.soak === "fine" ? "fine wet" : c.soak === "wet" ? "gets wet" : "ruined wet");
+  if (c.soak) t.push(c.soak === "fine" ? "fine when soaked" : c.soak === "wet" ? "wet when soaked" : "ruined when soaked");
   return t;
 }
 const catLine = c => `${c.shop}: ${C.shells(c.price)} \u00b7 ${catTraits(c).join(", ")}`;
