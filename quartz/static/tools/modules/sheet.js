@@ -27,9 +27,11 @@ import { readSite, col, price } from "../core/bazaar.js";
 import { fmtDate } from "../core/date.js";
 import { entries, renderLog, who as whoName } from "../core/log.js";
 import { place, places, peopleAt, linkedTo, personName, removePeople, addRow, movePeople, PLACE_EXTRAS } from "./people.js";
-import { itemsAt, fireOne, payDialog, ammoState, takeSpare, pcWeather } from "./inventory.js";
+import { itemsAt, fireOne, payDialog, ammoState, takeSpare, pcWeather, spendCharge, chargesLeft } from "./inventory.js";
 import { breakDawn, dawnDialog } from "./dawn.js";
 import { houseTraining } from "./weather.js";
+/* A use of a healer's kit: from the part-used one of a stack; an empty kit is thrown away. */
+function useKit1(k, u) { if (k.chargesMax) return spendCharge(k, u); const q = +k.qty || 1; u["items/" + k.id + (q > 1 ? "/qty" : "")] = q > 1 ? q - 1 : null; return true; }
 
 /* ---------------- The numbers ---------------- */
 export const ABIL = ["str", "dex", "con", "int", "wis", "cha"];
@@ -488,8 +490,8 @@ function mainTab(s, el, { p, ex, exp, lowHp }) {
   if ($("fixHp")) $("fixHp").onclick = () => save(s.id, { hpMax: exp, hp: Math.min(exp, (+s.hp || 0) + (exp - (+s.hpMax || 0))) }, "max hit points", { kind: "hp", text: say("sheet.maxFixed", { name: s.name, max: exp }), person: p && p.id });
   el.querySelectorAll("[data-hd]").forEach(b => b.onclick = () => { const d = b.dataset.hd, used = Math.max(0, Math.min(hd[d], (+((s.hd || {})[d]) || 0) + +b.dataset.n)); save(s.id, { ["hd/" + d]: used }, "hit dice"); });
   if ($("stab")) $("stab").onclick = () => {
-    const kit = itemsAt("pc:" + s.id).concat(itemsAt("chest:party")).find(i => /healer'?s kit/i.test(i.name) && (i.charges == null ? (i.qty || 1) > 0 : i.charges > 0));
-    const done = useKit => { const u = { ["sheets/" + s.id + "/death"]: { s: 0, f: 0 }, ["sheets/" + s.id + "/stable"]: true }; if (useKit && kit) u["items/" + kit.id + "/" + (kit.charges != null ? "charges" : "qty")] = (kit.charges != null ? kit.charges : (kit.qty || 1)) - 1; store.commit(u, { label: "stabilizing " + s.name, log: { kind: "hp", text: `${s.name} is stabilized${useKit && kit ? " with a healer's kit" : ""}.` } }); };
+    const kit = itemsAt("pc:" + s.id).concat(itemsAt("chest:party")).find(i => /healer'?s kit/i.test(i.name) && (i.chargesMax ? chargesLeft(i) > 0 : (i.qty || 1) > 0));
+    const done = useKit => { const u = { ["sheets/" + s.id + "/death"]: { s: 0, f: 0 }, ["sheets/" + s.id + "/stable"]: true }; if (useKit && kit) useKit1(kit, u); store.commit(u, { label: "stabilizing " + s.name, log: { kind: "hp", text: `${s.name} is stabilized${useKit && kit ? " with a healer's kit" : ""}.` } }); };
     if (kit) return done(true);
     if (isKeeper()) return confirmBox("No Healer's Kit", `No healer's kit to hand for ${s.name}. Allow it anyway (a Medicine check, or your say)?`, "Allow it", () => done(false));
     toast("Stabilizing takes a healer's kit, and there's none to hand. The Keeper can allow it anyway.");
@@ -947,7 +949,7 @@ function shortRestRows(ctx, pid) {
 }
 export function shortRestDialog(rows, placeNames) {
   if (!rows.length) return;
-  const kits = id => itemsAt("pc:" + id).concat(itemsAt("chest:party")).filter(i => /healer'?s kit/i.test(i.name) && (i.charges == null ? (i.qty || 1) > 0 : i.charges > 0));
+  const kits = id => itemsAt("pc:" + id).concat(itemsAt("chest:party")).filter(i => /healer'?s kit/i.test(i.name) && (i.chargesMax ? chargesLeft(i) > 0 : (i.qty || 1) > 0));
   const html = rows.map(({ s, p }) => {
     const tot = {}; for (const c of toArr(s.classes)) { const k = "d" + dieOf(c); tot[k] = (tot[k] || 0) + (+c.level || 0); }
     const left = Object.entries(tot).map(([d, n]) => [d, n - (+((s.hd || {})[d]) || 0)]).filter(([, n]) => n > 0);
@@ -991,7 +993,7 @@ export function shortRestDialog(rows, placeNames) {
       if (spent && atTable) heal = Math.max(0, parseInt(fd.get("hdt-" + s.id)) || 0);
       if (spent) {
         u[P + "hd"] = hd; u[P + "hp"] = Math.min(+s.hpMax || 0, (+s.hp || 0) + heal);
-        const k = fd.get("kit-" + s.id) ? kits(s.id)[0] : null; if (k) u["items/" + k.id + "/" + (k.charges != null ? "charges" : "qty")] = (k.charges != null ? k.charges : (k.qty || 1)) - 1;
+        const k = fd.get("kit-" + s.id) ? kits(s.id)[0] : null; if (k) useKit1(k, u);
         lines.push(`${s.name} spends ${spent} Hit ${spent === 1 ? "Die" : "Dice"} and heals ${heal}.`);
       }
     }
