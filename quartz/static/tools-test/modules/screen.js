@@ -14,6 +14,7 @@ import { places, place, peopleAt, personName, linkedTo, crewAboard, roleOf, ROLE
 import { sheetOf, ABIL, ABIL_NAME, SKILLS, mod, prof, saveBonus, skillBonus, passive, initiative, slotMax, pact, saveDCOf, personOf, keeperRefresh, shortRestDialog, CONDITIONS } from "./sheet.js";
 import { addCoins, soakPeople, clothesForAll, packFor, searchBodies, itemsAt } from "./inventory.js";
 import { dawnDialog } from "./dawn.js";
+import { rollWindSpeed, WIND_RANGE } from "./ship.js";
 import { wxOf, wxLine, TEMPS, SKIES, LEVELS, WINDS, DIRS, ARROW } from "./weather.js";
 
 const sgn = n => (n >= 0 ? "+" : "") + n;
@@ -137,7 +138,7 @@ function wxTableHtml() {
     return `<tr data-wxp="${esc(p.id)}"><td><b>${esc(p.name)}</b><div class="mini">${esc(wxLine(p.id))}</div></td>
       <td data-l="Temperature"><select data-w="temp">${opt(TEMPS, w.temp)}</select></td>
       <td data-l="Sky"><select data-w="sky">${opt(SKIES, w.sky)}</select>${w.sky !== "clear" ? ` <select data-w="lvl">${opt(LEVELS, w.lvl)}</select>` : ""}</td>
-      <td data-l="Wind"><select data-w="wind">${opt(WINDS, w.wind)}</select>${w.wind !== "dead" ? ` <select data-w="dir" title="The way it blows, as Owlbear shows it">${DIRS.map(d => `<option value="${d}" ${w.dir === d ? "selected" : ""}>${ARROW[d]} ${d}</option>`).join("")}</select>` : ""}</td>
+      <td data-l="Wind"><select data-w="wind">${opt(WINDS, w.wind)}</select>${w.wind !== "dead" ? ` <select data-w="dir" title="The way it blows, as Owlbear shows it">${DIRS.map(d => `<option value="${d}" ${w.dir === d ? "selected" : ""}>${ARROW[d]} ${d}</option>`).join("")}</select>` : ""}${ship && (w.wind === "medium" || w.wind === "heavy") ? `<div class="mini">${WIND_RANGE[w.wind]}</div><div class="row mini">speed <input type="number" data-wft min="0" max="110" step="10" value="${+(store.get("rounds/" + p.id + "/windFt")) || 0}" style="width:58px"> ft <button class="sm" data-wroll title="2d6 on the Environment table">Roll</button></div>` : ""}</td>
       <td data-l="Chests"><div class="row">${ship ? `<button class="sm" data-chest="struck" title="The hull is struck: the hold's stores step down, and stowed gear aboard counts as caught in spray">Struck hull</button><button class="sm danger" data-chest="swamped" title="The hold floods or she capsizes: stowed gear aboard goes under">Swamped</button>` : `<button class="sm" data-chest="flooded" title="Storm surge or a leaking roof: stowed gear here counts as caught in spray">Flooded</button><button class="sm danger" data-chest="swept" title="A great wave: stowed gear here goes under">Swept away</button>`}</div>
         <label class="inline mini"><input type="checkbox" data-w="night" ${w.night ? "checked" : ""}> soaked all night (nothing dries at dawn)</label></td></tr>`;
   }).join("")}</tbody></table></div><p class="mini">The players see each place's weather by the date. Penalties follow House Rules' Weather table, by what each character wears.</p>`;
@@ -425,6 +426,9 @@ function wire(el, ss, cards, ships) {
   });
   el.querySelectorAll("[data-wxp]").forEach(tr => {
     const pid = tr.dataset.wxp;
+    const ft = tr.querySelector("[data-wft]"), wr = tr.querySelector("[data-wroll]");
+    if (ft) ft.onchange = () => store.commit({ ["rounds/" + pid + "/windFt"]: Math.max(0, parseInt(ft.value) || 0), ["rounds/" + pid + "/windFor"]: wxOf(pid).wind }, { undo: false, label: "the wind's speed" });
+    if (wr) wr.onclick = () => { const w = wxOf(pid).wind, n = rollWindSpeed(w); store.commit({ ["rounds/" + pid + "/windFt"]: n, ["rounds/" + pid + "/windFor"]: w }, { undo: false, label: "the wind's speed" }); toast(`The wind blows at ${n} ft.`); };
     tr.querySelectorAll("[data-w]").forEach(c => c.onchange = async () => {
       const k = c.dataset.w, v = c.type === "checkbox" ? (c.checked || null) : c.value, u = { ["places/" + pid + "/wx/" + k]: v };
       if (k === "wind" && (place(pid) || {}).kind === "ship") u["rounds/" + pid + "/wind"] = v;
@@ -472,7 +476,7 @@ function wire(el, ss, cards, ships) {
   });
   el.querySelectorAll("[data-knote]").forEach(t => t.onchange = () => store.commit({ ["sheets/" + t.dataset.knote + "/kNote"]: t.value.trim() || null }, { undo: false, label: "a Keeper's note" }));
   // weather for every ship
-  if (R("wxWind")) R("wxWind").onchange = e => { const u = {}; for (const s of ships) u["rounds/" + s.id + "/wind"] = e.target.value; store.commit(u, { undo: false, label: "the wind" }); };
+  if (R("wxWind")) R("wxWind").onchange = e => { const u = {}; for (const s of ships) { u["rounds/" + s.id + "/wind"] = e.target.value; u["places/" + s.id + "/wx/wind"] = e.target.value; } store.commit(u, { undo: false, label: "the wind" }); };
   el.querySelectorAll("[data-wx]").forEach(c => c.onchange = () => { const u = {}, k = c.dataset.wx.replace(/[.#$\[\]/]/g, "_"); for (const s of ships) u["rounds/" + s.id + "/ticks/" + k] = c.checked; store.commit(u, { undo: false, label: "the weather" }); });
   // environment notes
   R("envAdd").onclick = () => { const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".md,text/markdown,text/plain"; inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const e = parseEnvNote(await f.text(), f.name); if (!e.rows.length && !e.always.length && !e.every.length) return toast("That note has no Active, Dynamic or Constant elements to read."); await store.commit({ ["screen/env/" + uid("w")]: e }, { label: "an environment note" }); toast(`${e.name}: ${e.rows.length} on the clock, ${e.every.length} now and then, ${e.always.length} always.`); }; inp.click(); };

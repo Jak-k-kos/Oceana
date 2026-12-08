@@ -142,7 +142,30 @@ function upgradeFx(pid) {
   }
   return fx;
 }
-const roundOf = pid => store.get("rounds/" + pid) || {};
+/* The round's record, with the wind as the place's weather has it: the Keeper's Screen, Ship Actions and
+   Owlbear all speak of one wind. */
+const roundOf = pid => { const r = store.get("rounds/" + pid) || {}, w = (store.get("places/" + pid + "/wx") || {}).wind; if (w) r.wind = w; return r; };
+/* The wind's speed in feet goes with the wind: rolled on the Environment table when a ship's wind turns
+   Medium or Heavy (or changes between them), 0 in a Dead or Light wind. windFor says which wind it was
+   rolled for, so it's rolled once. A speed set before this was kept stays. Done by the Keeper's window. */
+let windBusy = false;
+async function keepWindSpeeds() {
+  if (windBusy || !isKeeper()) return;
+  const u = {}, said = [];
+  for (const p of store.all("places").filter(x => x.kind === "ship")) {
+    const r = store.get("rounds/" + p.id) || {}, wind = (p.wx || {}).wind || r.wind; if (!wind || r.windFor === wind) continue;
+    const K = "rounds/" + p.id + "/";
+    if (wind === "medium" || wind === "heavy") {
+      if (r.windFor == null && +r.windFt > 0) { u[K + "windFor"] = wind; continue; }
+      const ft = rollWindSpeed(wind); u[K + "windFt"] = ft; u[K + "windFor"] = wind; said.push(`${p.name}: ${wind} wind, ${ft} ft`);
+    } else { u[K + "windFt"] = 0; u[K + "windFor"] = wind; }
+    if (r.wind !== wind) u[K + "wind"] = wind;
+  }
+  if (!Object.keys(u).length) return;
+  windBusy = true;
+  try { await store.commit(u, { undo: false, label: "the wind's speed" }); if (said.length) toast(`The wind's speed is rolled. ${said.join("; ")}.`); }
+  catch (e) { console.error(e); } finally { windBusy = false; }
+}
 const setRound = (pid, u, label) => store.commit(Object.fromEntries(Object.entries(u).map(([k, v]) => ["rounds/" + pid + "/" + k, v])), { undo: false, label });
 
 /* Who can take crew actions here: PCs, crew cards (not out of action), and lone hired hands left over from the Crew Bonus. */
@@ -190,6 +213,15 @@ export function windStations(st) {
 /* Whether the wind's speed pushes her on or holds her back: sails of any kind, set. */
 export const windBorne = st => !!(st.props && (st.props.sailPowered || st.props.mixed)) || windStations(st) > 0;
 /* The wind's speed by the Environment note's table: 2d6, Medium 0 to 50 ft, Heavy 60 to 110 ft. */
+/* The wind's speed as the Environment table gives it: the range for each wind, and a roll within it. */
+export const WIND_RANGE = { medium: "0\u201350 ft", heavy: "60\u2013110 ft" };
+/* The wind as Ship Actions reports it (set in the Keeper's Cabin). */
+function windSay(pid, r, st) {
+  const w = r.wind || "light", dir = (store.get("places/" + pid + "/wx") || {}).dir;
+  if (w === "dead") return "Wind: dead calm";
+  const sp = (w === "medium" || w === "heavy") && windBorne(st) ? `, ${+r.windFt || 0} ft` : "";
+  return `Wind: ${w}${sp}${dir ? ", blowing " + dir : ""}`;
+}
 export function rollWindSpeed(wind) { const t = rnd(6) + rnd(6), d = Math.abs(7 - t) * 10; return wind === "heavy" ? 60 + d : wind === "medium" ? d : 0; }
 function sailResult(pid, r) {
   const st = stats(pid), cb = crewAboard(pid), ws = windStations(st), all = +st.stations || 0;
@@ -271,8 +303,8 @@ function shipPage(pid, el) {
 
   <div class="card"><h3>Sail</h3>
     ${(() => { const c = crewAboard(pid), aboard = c.pcs + c.able; return (st.minCrew && aboard < st.minCrew ? `<p class="warn">She needs at least ${st.minCrew} hands to sail; ${aboard} ${aboard === 1 ? "is" : "are"} aboard and able.</p>` : "") + berthWarn(pid); })()}
-    <div class="row"><label class="inline">Wind <select id="wind">${["dead", "light", "medium", "heavy"].map(w => `<option value="${w}" ${(r.wind || "light") === w ? "selected" : ""}>${w[0].toUpperCase() + w.slice(1)}</option>`).join("")}</select></label>
-      ${(r.wind === "medium" || r.wind === "heavy") && windBorne(st) ? `<label class="inline">Wind speed <input type="number" id="windFt" min="0" max="110" step="10" value="${+r.windFt || 0}" style="width:64px"> ft</label><button class="sm" id="windRoll" title="2d6 on the Environment table">Roll it</button><label class="inline">She sails <select id="facing"><option value="across" ${!r.facing || r.facing === "across" ? "selected" : ""}>across the wind</option><option value="with" ${r.facing === "with" ? "selected" : ""}>with the wind</option><option value="against" ${r.facing === "against" ? "selected" : ""}>against the wind</option></select></label>` : ""}
+    <div class="row"><span class="tag" title="The weather is set in the Keeper's Cabin">${esc(windSay(pid, r, st))}</span>
+      ${(r.wind === "medium" || r.wind === "heavy") && windBorne(st) ? `<label class="inline">She sails <select id="facing"><option value="across" ${!r.facing || r.facing === "across" ? "selected" : ""}>across the wind</option><option value="with" ${r.facing === "with" ? "selected" : ""}>with the wind</option><option value="against" ${r.facing === "against" ? "selected" : ""}>against the wind</option></select></label>` : ""}
       <label class="inline" title="Raise or lower the DC for anything else at sea (use a minus to lower it)">Other +/- <input type="number" id="custom" min="-20" max="20" value="${+r.custom || 0}" style="width:58px"></label></div>
     <div class="choices">${tickRows}</div>
     <p><b>Sail DC ${dc}</b>${parts.length ? ` <span class="mini">(${esc(parts.join(", "))})</span>` : ""}. Strength (Water Vehicles). ${st.stations ? `${st.stations} Sail Stations.` : ""}${fx.sail ? ` Improved Sails: +${fx.sail} to every Sail check.` : ""}</p>
@@ -372,8 +404,6 @@ function wire(pid, el, acts, st, r, fx, cb, weapons) {
   if ($("fireClear")) $("fireClear").onclick = () => store.commit({ ["rounds/" + pid + "/fired"]: null }, { label: "clearing the shots" });
   if ($("fireReady")) $("fireReady").onclick = () => store.commit({ ["rounds/" + pid + "/gunsFired"]: null }, { label: "readying every gun" });
   el.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => { const kind = b.dataset.clear, u = {}; for (const k of Object.keys(R()[kind] || {})) { u[kind + "/" + k + "/out"] = null; u[kind + "/" + k + "/outs"] = null; u[kind + "/" + k + "/roll"] = null; } if (kind === "sail") { u.figure = null; u.hullDieDone = null; } setRound(pid, u); });
-  if ($("windFt")) $("windFt").onchange = e => setRound(pid, { windFt: Math.max(0, parseInt(e.target.value) || 0) });
-  if ($("windRoll")) $("windRoll").onclick = () => { const ft = rollWindSpeed(R().wind); setRound(pid, { windFt: ft }); toast(`The wind blows at ${ft} ft.`); };
   if ($("facing")) $("facing").onchange = e => setRound(pid, { facing: e.target.value });
   el.querySelectorAll("tr[data-k]").forEach(tr => {
     const k = tr.dataset.k, kind = tr.dataset.kind, P = kind + "/" + k.replace(/[.#$\[\]/]/g, "_");
@@ -407,7 +437,6 @@ function wire(pid, el, acts, st, r, fx, cb, weapons) {
   };
   $("rollSail") && ($("rollSail").onclick = () => rollAll("sail", sailDC(pid, R()).dc, "sail"));
   $("rollCmd") && ($("rollCmd").onclick = () => rollAll("cmd", ruleNum("command", "dc", 10), "command"));
-  $("wind").onchange = e => setRound(pid, { wind: e.target.value });
   $("custom").onchange = e => setRound(pid, { custom: Math.max(-20, Math.min(20, parseInt(e.target.value) || 0)) });
   el.querySelectorAll("[data-tick]").forEach(c => c.onchange = () => setRound(pid, { ["ticks/" + c.dataset.tick.replace(/[.#$\[\]/]/g, "_")]: c.checked }));
   $("helm").onchange = e => setRound(pid, { helm: e.target.value || null });
@@ -709,4 +738,5 @@ register({
   id: "ship",
   routes: { ship: shipPage },
   placeParts: [pid => store.get("rounds/" + pid) ? ["rounds/" + pid] : []],
+  start: () => { store.subscribe(() => { setTimeout(keepWindSpeeds, 300); }); },
 });
