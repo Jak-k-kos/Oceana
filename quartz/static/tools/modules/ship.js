@@ -19,6 +19,7 @@ import { ammoItem, ammoAboard, fireFromHold, holdItem, useFromHold } from "./lar
 import { sheetOf, mod, prof } from "./sheet.js";
 import { pcWeather } from "./inventory.js";
 import { shipPenalty, wxOf } from "./weather.js";
+import { dressButton } from "./crew.js";
 
 /* ---------------- Reading a ship's note and the Ship Weapons note ----------------
    Works on the note's markdown (pasted) or on the published page (turned back into the same shape). */
@@ -303,7 +304,7 @@ function shipPage(pid, el) {
 
   <div class="card"><h3>Sail</h3>
     ${(() => { const c = crewAboard(pid), aboard = c.pcs + c.able; return (st.minCrew && aboard < st.minCrew ? `<p class="warn">She needs at least ${st.minCrew} hands to sail; ${aboard} ${aboard === 1 ? "is" : "are"} aboard and able.</p>` : "") + berthWarn(pid); })()}
-    <div class="row"><span class="tag" title="The weather is set in the Keeper's Cabin">${esc(windSay(pid, r, st))}</span>
+    <div class="row"><span class="tag" title="The weather is set in the Keeper's Cabin">${esc(windSay(pid, r, st))}</span>${dressButton(pid)}
       ${(r.wind === "medium" || r.wind === "heavy") && windBorne(st) ? `<label class="inline">She sails <select id="facing"><option value="across" ${!r.facing || r.facing === "across" ? "selected" : ""}>across the wind</option><option value="with" ${r.facing === "with" ? "selected" : ""}>with the wind</option><option value="against" ${r.facing === "against" ? "selected" : ""}>against the wind</option></select></label>` : ""}
       <label class="inline" title="Raise or lower the DC for anything else at sea (use a minus to lower it)">Other +/- <input type="number" id="custom" min="-20" max="20" value="${+r.custom || 0}" style="width:58px"></label></div>
     <div class="choices">${tickRows}</div>

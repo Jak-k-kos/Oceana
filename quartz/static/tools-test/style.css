@@ -318,7 +318,7 @@ details.foeblock .block{margin:6px 0 2px}
 /* Update 21: what a soaking does, dragging bunks, the Bazaar picker */
 .chip.soak{font-size:.72em;opacity:.8}
 .chip.soak-fine{opacity:.5}
-.chip.soak-ruined{color:var(--warn);border-color:var(--warn)}
+.chip.soak-ruined{opacity:.8}
 .bunk[draggable=true]{cursor:grab}
 .bunk.dragging{opacity:.45}
 .bunk.dropat{outline:2px dashed var(--accent);outline-offset:2px}

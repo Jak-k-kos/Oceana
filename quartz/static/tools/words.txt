@@ -217,6 +217,20 @@ A new hand's papers are drawn up: {name}, {role}.
 {name} is out of action.
 [crew.backInAction]
 {name} is back on their feet and at their station.
+[crew.dressWarm]
+The crew of {ship} pull on something warm.
+[crew.dressCold]
+The crew of {ship} bundle up against the cold.
+[crew.dressNone]
+The crew of {ship} shed their warm things.
+[crew.handBack]
+{name} hands back {items} before going.
+[crew.bagLeft]
+{name}'s sea bag lies where they fell, there for the taking.
+[crew.takesUp]
+{name} takes up {item}.
+[crew.bucklesOn]
+{name} buckles on {item}.
 
 ; ---------------- Dawn (approved) ----------------
 [dawn.calendar]

@@ -72,7 +72,12 @@ export async function movePeople(ids, to, { label = "a move" } = {}) {
   const text = both ? lsay("bunkMove", words, ps.length, placeName(from), placeName(to)) : say("people.move", { name: words, from: placeName(from), to: placeName(to) });
   await store.commit(u, { label, log: [{ kind: "move", text, place: from, people: ps.map(p => p.id) }, { kind: "move", text, place: to, people: ps.map(p => p.id) }] });
 }
-export async function addRow(pid, { name, count = 1, template = null, link = null, paid = false }) {
+export async function addRow(pid, opts) {
+  const r = await addRow0(pid, opts);
+  try { const C = await import("./crew.js"); for (const id of r.ids) { const p = store.get("people/" + id); if (p) await C.startingKit(Object.assign({ id }, p)); } } catch (e) { console.error(e); }
+  return r;
+}
+async function addRow0(pid, { name, count = 1, template = null, link = null, paid = false }) {
   const rid = uid("r"), u = {};
   u["rows/" + rid] = { place: pid, name, order: Math.max(0, ...rowsAt(pid).map(r => r.order || 0)) + 1, template, paid };
   const ids = [];
@@ -90,10 +95,13 @@ export async function removePeople(ids, way) {
     if (p.link && (way === "retire" || way === "died")) u[(p.link.type === "pc" ? "sheets/" : "cards/") + p.link.id + "/archived"] = { way, at: Date.now(), date: store.get("meta/date") };
   }
   for (const rid in gone) if (peopleIn(rid).length === gone[rid]) u["rows/" + rid] = null;
-  const who = whoWords(ps);
+  const who = whoWords(ps), rowsBefore = Object.fromEntries(ps.map(p => [p.row, store.get("rows/" + p.row) || {}]));
+  let bagLines = [];
+  if (way === "died") try { const C = await import("./crew.js"); bagLines = await C.bagsOfTheDead(ps.filter(p => !(p.link && p.link.type === "pc")), pid, u); } catch (e) { console.error(e); }
   const key = way === "died" ? "people.died" : way === "retire" ? "people.retire" : "people.leave";
   const pl = place(pid);
-  await store.commit(u, { label: (way === "died" ? "a death" : "a leaving"), log: { kind: way, text: way === "leave" && isHoldPlace(pl) ? lsay("bunkLeave", who, ps.length, pl.name, pl.kind === "store") : say(key, { name: who, place: placeName(pid) }), place: pid, people: ids, bad: way === "died" || undefined } });
+  await store.commit(u, { label: (way === "died" ? "a death" : "a leaving"), log: [{ kind: way, text: way === "leave" && isHoldPlace(pl) ? lsay("bunkLeave", who, ps.length, pl.name, pl.kind === "store") : say(key, { name: who, place: placeName(pid) }), place: pid, people: ids, bad: way === "died" || undefined }, ...bagLines] });
+  try { const C = await import("./crew.js"); await C.afterLeaving(ps.map(p => Object.assign({}, p, { shownAs: personName(p, rowsBefore[p.row]) })), way, pid); } catch (e) { console.error(e); }
 }
 
 /* ---------------- Berths ---------------- */
@@ -130,6 +138,9 @@ export function roleOf(p) {
   if (!row.template) return "passenger";
   return row.solo ? "own" : "bonus";
 }
+let DRESS_OF = null;
+export const setCrewDress = f => { DRESS_OF = f; };
+const dressOfP = p => (DRESS_OF && DRESS_OF(p)) || p.dress || "warm";
 export function crewAboard(pid) {
   const ps = peopleAt(pid);
   const pcs = ps.filter(p => p.link && p.link.type === "pc" && !(store.get("sheets/" + p.link.id) || {}).archived);
@@ -138,7 +149,7 @@ export function crewAboard(pid) {
   const pl = place(pid) || {}, max = pl.maxCrew || 0;
   // In the cold, a hand with nothing warm (people/{id}/dress = "none") is half a hand; in extreme cold, none
   const temp = wxOf(pid).temp, cold = temp === "cold" || temp === "extreme cold";
-  const weight = p => !cold || (p.dress || "warm") !== "none" ? 1 : temp === "cold" ? 0.5 : 0;
+  const weight = p => !cold || dressOfP(p) !== "none" ? 1 : temp === "cold" ? 0.5 : 0;
   const ableW = Math.floor(able.reduce((a, p) => a + weight(p), 0)), chilled = able.filter(p => weight(p) < 1).length;
   const usable = max ? Math.max(0, Math.min(ableW, max - pcs.length - own)) : ableW;
   const bonus = pcs.length ? Math.floor(usable / pcs.length) : 0;
@@ -214,9 +225,11 @@ function roleSel(ps, attr) {
   return ` <select class="rolesel role-${cur || "mixed"}" data-b="role" ${attr} title="In a fight at sea">${cur ? "" : `<option value="" selected>${kinds.map(k => rs.filter(r => r === k).length + " " + ROLE_CHIP[k]).join(", ")}</option>`}${Object.entries(ROLE_CHIP).map(([k, n]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${n}</option>`).join("")}</select>`;
 }
 const DRESS = { none: "nothing warm", warm: "dressed warm", cold: "cold-weather gear" };
+/* In the cold, how warmly a crew member is dressed: what they wear from their sea bag. */
 function dressSel(ps, attr, pid) {
   const t = wxOf(pid).temp; if (t !== "cold" && t !== "extreme cold") return "";
   const crew = ps.filter(p => roleOf(p) !== "pc"); if (!crew.length) return "";
+  if (DRESS_OF) { const ds = [...new Set(crew.map(dressOfP))]; return ds.map(d => ` <span class="chip${d === "none" ? " dis" : ""}" title="From what they wear out of their sea bag">${DRESS[d === "full" ? "cold" : d] || d}</span>`).join(""); }
   const ds = [...new Set(crew.map(p => p.dress || "warm"))], cur = ds.length === 1 ? ds[0] : "";
   return ` <select class="rolesel" data-b="dress" ${attr} title="In the cold, a hand with nothing warm is half a hand for the Crew Bonus; in extreme cold, none">${cur ? "" : `<option value="" selected>mixed</option>`}${Object.entries(DRESS).map(([k, n]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${n}</option>`).join("")}</select>`;
 }
@@ -319,7 +332,7 @@ function onBunkClick(e, pid, el) {
   if (k === "crowd") return addCrowdDialog(pid);
   if (k === "buycrew") {
     const crew = rowsAt(pid).filter(r => peopleIn(r.id).some(p => !(p.link && p.link.type === "pc")));
-    return ask(`<h2>Buy for the Crew</h2><div class="grid"><label>Whose sea bag</label><select name="r">${crew.map(r => { const ps = peopleIn(r.id); return `<option value="${esc(r.id)}">${esc(ps.length === 1 ? personName(ps[0], r) : r.name)}</option>`; }).join("")}</select></div>`, async fd => { const I = await import("./inventory.js"); setTimeout(() => I.buyFor("crew:" + fd.get("r")), 0); }, "Next");
+    return ask(`<h2>Buy for the Crew</h2><div class="grid"><label>Whose sea bag</label><select name="r">${crew.flatMap(r => peopleIn(r.id).filter(q => !(q.link && q.link.type === "pc")).map(q => `<option value="${esc(q.link && q.link.type === "card" ? "card:" + q.link.id : "crew:" + q.id)}">${esc(personName(q, r))}</option>`)).join("")}</select></div>`, async fd => { const I = await import("./inventory.js"); setTimeout(() => I.buyFor(fd.get("r")), 0); }, "Next");
   }
   if (k === "ashore") { const ps = peopleAt(pid), all = ps.every(p => p.ash); const u = {}; for (const p of ps) u["people/" + p.id + "/ash"] = !all; return store.commit(u, { label: all ? "everyone back aboard" : "everyone fed elsewhere" }); }
   if (k === "up" || k === "down") {
@@ -360,7 +373,9 @@ function bunkMenu(pid, rid, id) {
   const row = store.get("rows/" + rid); if (!row) return;
   const ps = peopleIn(rid), one = ps.length === 1;
   const opts = [];
-  if (!ps.every(q => q.link && q.link.type === "pc")) opts.push(["bag", "Sea bag"]);
+  if (!ps.every(q => q.link && q.link.type === "pc")) opts.push(["bag", one || id ? "Sea bag" : "Sea bags"]);
+  const unkitted = (id ? [Object.assign(store.get("people/" + id), { id })] : ps).filter(q => !(q.link && q.link.type === "pc") && !(q.link && q.link.type === "card" ? (store.get("cards/" + q.link.id) || {}).kitted : q.kitted));
+  if (unkitted.length) opts.push(["kit", unkitted.length > 1 ? "Give them their starting kits" : "Give their starting kit"]);
   if (id) opts.push(["name", "Name"], ["con", "Con save and advantage"], ["split", "Split off"], ["move", "Move to another place"], ["leave", "Leave"]);
   else if (one) opts.push(["rename", "Rename"], ["con", "Con save and advantage"], ["move", "Move to another place"], ["combine", "Combine with another row"], ["leave", "Leave"]);
   else opts.push(["rename", "Rename the group"], ["more", "Take more aboard"], ["role", "Crew role and wages"], ["move", "Move how many"], ["combine", "Combine with another row"], ["leave", "Leave how many"]);
@@ -370,7 +385,14 @@ function bunkMenu(pid, rid, id) {
   const h = ask(`<h2>${esc(id ? personName(p, row) : one ? personName(ps[0], row) : row.name)}</h2><div class="choices">${opts.map(([v, t]) => `<button type="submit" class="choice" value="x-${v}">${esc(t)}</button>`).join("")}</div>`, () => { }, "Close", { noCancel: true });
   h.pop.querySelectorAll(".choices button").forEach(b => b.onclick = ev => {
     ev.preventDefault(); h.close(); const v = b.value.slice(2);
-    if (v === "bag") { location.hash = "#/inv/crew:" + rid; return; }
+    if (v === "bag") {
+      const crew = (id ? [p] : ps).filter(q => !(q.link && q.link.type === "pc"));
+      const bag = q => q.link && q.link.type === "card" ? "card:" + q.link.id : "crew:" + q.id;
+      if (crew.length === 1) { location.hash = "#/inv/" + bag(crew[0]); return; }
+      ask(`<h2>Sea Bags</h2><div class="dlist">${crew.map(q => `<div class="drow"><a href="#/inv/${esc(bag(q))}">${esc(personName(q, row))}</a></div>`).join("")}</div>`, () => { }, "Close");
+      return;
+    }
+    if (v === "kit") { import("./crew.js").then(C => (async () => { for (const q of unkitted) await C.startingKit(q); toast(unkitted.length > 1 ? "Their starting kits are in their sea bags." : "The starting kit is in their sea bag."); })()); return; }
     if (v === "name" || v === "rename") renameDialog(pid, rid, id);
     else if (v === "con") conDialog(p.id);
     else if (v === "split") splitOff(pid, id);
@@ -450,6 +472,7 @@ function moreDialog(pid, rid) {
     for (let i = 0; i < n; i++) { const id = uid("p"); ids.push(id); u["people/" + id] = freshPerson(rid, pid, { no: ++no, food: same("food"), water: same("water"), ash: ashore }); }
     const w = `${n} more ${String(row.name).toLowerCase()}`;
     await store.commit(u, { label: "taking more aboard", log: { kind: "join", text: bunkWords("bunkAdd", pid, w, n, (place(pid) || {}).name) || say("people.joinCrowd", { name: row.name, count: n, place: placeName(pid) }), place: pid, people: ids } });
+    try { const C = await import("./crew.js"); for (const id of ids) await C.startingKit(Object.assign({ id }, store.get("people/" + id))); } catch (e) { console.error(e); }
   }, "Take Them Aboard");
 }
 function roleDialog(pid, rid) {

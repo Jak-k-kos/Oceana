@@ -6,14 +6,14 @@
    A card linked to a bunk shares that bunk's exhaustion (the person record holds it). */
 import { register } from "../core/registry.js";
 import { store } from "../core/store.js";
-import { $, esc, uid } from "../core/util.js";
+import { $, esc, uid, lc } from "../core/util.js";
 import { say, crewTemplates, ruleSection } from "../core/text.js";
-import { ask, toast, snark, confirmTwice } from "../core/ui.js";
+import { ask, toast, snark, confirmTwice, confirmBox } from "../core/ui.js";
 import { isKeeper } from "../core/keeper.js";
 import { go } from "../core/app.js";
 import { readSite, price, col } from "../core/bazaar.js";
-import { linkedTo, places, addRow, personName, PLACE_EXTRAS } from "./people.js";
-import { armsFor } from "./sheet.js";
+import { linkedTo, places, addRow, personName, PLACE_EXTRAS, peopleAt, roleOf } from "./people.js";
+import { armsFor, armorOf } from "./sheet.js";
 
 /* ---------------- Wages, read live from Port of Call ---------------- */
 let WAGES = null;
@@ -35,9 +35,15 @@ export const cardWage = c => c && c.paid && !c.archived ? (c.wage != null && c.w
 /* ---------------- Making cards ---------------- */
 export function cardFromTemplate(role, name) {
   const t = crewTemplates().find(x => x.role === role) || crewTemplates()[0];
-  return { name, role: t.role, base: t.base, ac: t.ac, acNote: t.acNote, hp: t.hp, hpMax: t.hp, hpDice: t.hpDice, temp: 0, speed: t.speed, scores: t.scores, saves: t.saves, skills: t.skills, senses: t.senses, languages: t.languages, attacks: t.attacks, traits: t.traits, sail: t.sail, operate: t.operate, command: t.command, wageRow: t.wage, paid: true, outOfAction: false, conditions: [], notes: "" };
+  return { name, role: t.role, base: t.base, ac: t.ac, acNote: t.acNote, hp: t.hp, hpMax: t.hp, hpDice: t.hpDice, temp: 0, speed: t.speed, scores: t.scores, saves: t.saves, skills: t.skills, senses: t.senses, languages: t.languages, attacks: t.attacks, traits: t.traits, sail: t.sail, operate: t.operate, command: t.command, kit: t.kit || [], wageRow: t.wage, paid: true, outOfAction: false, conditions: [], notes: "" };
 }
 const mod = s => { const m = Math.floor(((+s || 10) - 10) / 2); return (m >= 0 ? "+" : "") + m; };
+/* A card's starting kit: its own list, or its role's (cards made before kits were written). */
+export function kitOf(c) {
+  if (c && Array.isArray(c.kit)) return c.kit;
+  const t = crewTemplates().find(x => x.role === (c || {}).role);
+  return t ? t.kit || [] : [];
+}
 
 export function blockHtml(c, { compact = false } = {}) {
   const sc = c.scores || {};
@@ -97,8 +103,7 @@ function cardPage(id, el) {
     <div class="row" style="margin-top:6px"><span class="mini">Conditions:</span> <input type="text" id="conds" value="${esc((c.conditions || []).join(", "))}" placeholder="poisoned, prone..."></div>
     ${blockHtml(c)}
     ${c.notes ? `<p class="note">${esc(c.notes)}</p>` : ""}
-    <h3 class="sub3">Arms</h3>${(c.gear || []).length ? `<div class="dlist">${c.gear.map((g, k) => `<div class="drow"><div class="row" style="justify-content:space-between"><span>${esc(g.name)}${g.from ? ` <span class="mini">(from ${esc(g.fromName || "")})</span>` : ""}</span><button class="sm" data-unarm="${k}">${g.from ? "Give it back" : "Take it off"}</button></div></div>`).join("")}</div>` : `<p class="note">Nothing handed to them yet.</p>`}
-    <div class="row"><button class="sm" id="armBtn">Arm them...</button></div>
+    <h3 class="sub3">Sea Bag</h3>${seaBagHtml(c, person)}
     <div class="row"><button id="editCard">Edit the card</button>${person ? "" : (c.archived ? "" : `<button id="signOn">Sign on to a bunk</button>`)}${c.archived ? "" : `<button id="archive" class="danger">Lay this card away</button>`}</div></div>`;
   const set = (k, v, label) => store.commit({ ["cards/" + id + "/" + k]: v }, { label });
   $("hp").onchange = () => set("hp", parseInt($("hp").value) || 0, "hit points");
@@ -106,11 +111,22 @@ function cardPage(id, el) {
   $("ooa").onchange = () => store.commit({ ["cards/" + id + "/outOfAction"]: $("ooa").checked }, { label: "out of action", log: { kind: "crew", text: say($("ooa").checked ? "crew.outOfAction" : "crew.backInAction", { name: c.name }), place: person && person.place } });
   if ($("paid")) $("paid").onchange = () => set("paid", $("paid").checked, "paid at dawn");
   $("conds").onchange = () => set("conditions", $("conds").value.split(",").map(s => s.trim()).filter(Boolean), "conditions");
-  $("armBtn").onclick = () => armDialog(c);
+  if ($("armBtn")) $("armBtn").onclick = () => armDialog(c);
+  if ($("kitBtn")) $("kitBtn").onclick = async () => { await startingKit(Object.assign({}, person)); toast("Their starting kit is in their sea bag."); };
   el.querySelectorAll("[data-unarm]").forEach(b => b.onclick = () => unarm(c, +b.dataset.unarm));
   $("editCard").onclick = () => isKeeper() ? editCardDialog(c) : snark("papers", "Unhand Those Papers!", "I put the quill down", "Hit points, conditions and the ticks are yours to change; the rest of the card is the Keeper's.");
   if ($("signOn")) $("signOn").onclick = () => ask(`<h2>Sign On</h2><div class="grid"><label>At</label><select name="p">${places().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></div>`, fd => addRow(fd.get("p"), { name: c.name, link: { type: "card", id } }), "Sign on");
   if ($("archive")) $("archive").onclick = () => { if (!isKeeper()) return snark("papers", "Unhand Those Papers!", "I put the quill down"); confirmTwice("Lay This Card Away?", `${c.name} leaves the crew book (archived, not deleted).`, "Lay it away", () => set("archived", { way: "retire", at: Date.now() }, "laying a card away")); };
+}
+/* The card's sea bag: what they have on from it, and a link to all of it. A card without its starting
+   kit yet keeps its old list of handed weapons until it's given. */
+function seaBagHtml(c, person) {
+  const bag = `<a class="sm" href="#/inv/card:${esc(c.id)}">Open their sea bag</a>`;
+  if (!c.kitted) return `<p class="note">${person ? "They haven't been given their starting kit yet." : "Their starting kit comes when they sign on to a bunk."}</p>
+    ${(c.gear || []).length ? `<div class="dlist">${c.gear.map((g, k) => `<div class="drow"><div class="row" style="justify-content:space-between"><span>${esc(g.name)}${g.from ? ` <span class="mini">(from ${esc(g.fromName || "")})</span>` : ""}</span><button class="sm" data-unarm="${k}">${g.from ? "Give it back" : "Take it off"}</button></div></div>`).join("")}</div>` : ""}
+    <div class="row">${person ? `<button class="sm primary-sm" id="kitBtn">Give their starting kit</button>` : ""}<button class="sm" id="armBtn">Arm them...</button>${bag}</div>`;
+  const on = store.all("items").filter(i => i.at === "card:" + c.id && i.worn).map(i => i.unid || i.name);
+  return `<p>${on.length ? "Wearing and wielding: " + esc(on.join(", ")) + "." : "Wearing nothing from their bag."}</p><div class="row">${bag}<button class="sm" id="armBtn">Arm them...</button></div>`;
 }
 /* Handing a weapon to a card: from someone's inventory (the item moves to them) or just written on.
    The attack is worked out from their scores: the better of Str and Dex for finesse, Dex for ranged
@@ -132,6 +148,12 @@ async function armDialog(c) {
     <label>Or name it</label><input type="text" name="n" placeholder="Pistol, Cutlass..."></div><p class="note">The attack is worked out from their scores. A weapon from someone's inventory leaves it until it's given back.</p>`, async fd => {
     const src = fd.get("src"), it = src ? Object.assign({ id: src }, store.get("items/" + src)) : null, name = it ? it.name : String(fd.get("n") || "").trim();
     if (!name) return toast("Pick a weapon or name one.");
+    if (c.kitted) {
+      const at = "card:" + c.id, u = {};
+      if (it) { if ((+it.qty || 1) > 1) { const n = I.splitOff(it, 1, u); Object.assign(u["items/" + n.id], { at, loc: "carried", worn: true, in: null, wk: "wield" }); } else Object.assign(u, { ["items/" + it.id + "/at"]: at, ["items/" + it.id + "/loc"]: "carried", ["items/" + it.id + "/worn"]: true, ["items/" + it.id + "/in"]: null, ["items/" + it.id + "/wk"]: "wield" }); }
+      else u["items/" + uid("i")] = { name, qty: 1, at, loc: "carried", worn: true, wk: "wield" };
+      return store.commit(I.foldNew(u), { label: "arming " + c.name, log: { kind: "crew", text: say("crew.takesUp", { name: c.name, item: name }) } });
+    }
     const gear = (c.gear || []).concat([{ name, bazaar: it ? it.bazaar || null : null, from: it ? it.at : null, fromName: it ? I.ownerName(it.at) : null, notes: it ? it.notes || "" : "" }]);
     const atk = (c.attacks || []).concat([weaponAttack(c, name)]);
     const u = { ["cards/" + c.id + "/gear"]: gear, ["cards/" + c.id + "/attacks"]: atk };
@@ -162,25 +184,128 @@ function editCardDialog(c) {
     <label>Traits</label><textarea name="traits" placeholder="Name | what it does">${esc(lines(c.traits, t => t.name + " | " + t.text))}</textarea>
     <label>Crew bonuses</label><span class="row">Sail <input type="number" name="sail" value="${esc(c.sail || 0)}" style="width:58px"> Guns <input type="number" name="operate" value="${esc(c.operate || 0)}" style="width:58px"> Command <input type="number" name="command" value="${esc(c.command || 0)}" style="width:58px"></span>
     <label>Wage</label><span class="row"><input type="text" name="wageRow" value="${esc(c.wageRow || "")}" placeholder="Port of Call row"><input type="number" name="wage" value="${esc(c.wage ?? "")}" placeholder="or SH a day"></span>
+    <label>Starting kit</label><textarea name="kit" placeholder="Name | how many | worn, wielded or packed">${esc(lines(kitOf(c), k => [k.name, k.qty, k.how].join(" | ")))}</textarea>
     <label>Notes</label><textarea name="notes">${esc(c.notes || "")}</textarea></div>`, async fd => {
     const g = k => String(fd.get(k) ?? "").trim();
     const atk = g("attacks").split(/\n/).map(l => l.split("|").map(x => x.trim())).filter(a => a[0]).map(([name, b, damage, note]) => ({ name, bonus: parseInt(b) || 0, damage: damage || "", note: note || "" }));
     const trt = g("traits").split(/\n/).filter(Boolean).map(l => { const i = l.indexOf("|"); return i < 0 ? { name: l.trim(), text: "" } : { name: l.slice(0, i).trim(), text: l.slice(i + 1).trim() }; });
     const scores = {}; for (const a of ["str", "dex", "con", "int", "wis", "cha"]) scores[a] = parseInt(fd.get(a)) || 10;
+    const kit = g("kit").split(/\n/).map(l => l.split("|").map(x => x.trim())).filter(k => k[0]).map(([name, q, how]) => ({ name, qty: parseInt(q) || 1, how: /wield/i.test(how || "") ? "wielded" : /worn|wear/i.test(how || "") ? "worn" : "packed" }));
     const hpMax = parseInt(g("hpMax")) || c.hpMax;
-    const upd = { name: g("name") || c.name, role: g("role"), species: g("species"), look: g("look"), ac: parseInt(g("ac")) || c.ac, acNote: g("acNote"), hpMax, hp: Math.min(c.hp, hpMax), speed: g("speed"), scores, saves: g("saves"), skills: g("skills"), senses: g("senses"), languages: g("languages"), attacks: atk, traits: trt, sail: parseInt(g("sail")) || 0, operate: parseInt(g("operate")) || 0, command: parseInt(g("command")) || 0, wageRow: g("wageRow"), wage: g("wage") === "" ? null : parseFloat(g("wage")), notes: g("notes") };
+    const upd = { kit, name: g("name") || c.name, role: g("role"), species: g("species"), look: g("look"), ac: parseInt(g("ac")) || c.ac, acNote: g("acNote"), hpMax, hp: Math.min(c.hp, hpMax), speed: g("speed"), scores, saves: g("saves"), skills: g("skills"), senses: g("senses"), languages: g("languages"), attacks: atk, traits: trt, sail: parseInt(g("sail")) || 0, operate: parseInt(g("operate")) || 0, command: parseInt(g("command")) || 0, wageRow: g("wageRow"), wage: g("wage") === "" ? null : parseFloat(g("wage")), notes: g("notes") };
     const u = {}; for (const k in upd) u["cards/" + c.id + "/" + k] = upd[k];
     await store.commit(u, { label: "editing " + c.name });
   }, "Save the card", { wide: true });
 }
 
+/* ---------------- Sea bags and starting kits ---------------- */
+/* A crew member's free starting kit, into their sea bag: a card's own list (its role's if it has none),
+   a hired hand's from their row's role. A card's weapons then come from what it wields: weapons it was
+   handed with "Arm them" go into the bag, and attacks that came from a weapon go (the rest, fists and
+   bites, stay). No log line. */
+export async function startingKit(p) {
+  if (!p || (p.link && p.link.type === "pc")) return;
+  const I = await import("./inventory.js"), at = I.bagOf(p), u = {};
+  try { await I.loadCatalog(); } catch (e) { }   // the Bazaar first, so each thing is known for what it is
+  if (p.link && p.link.type === "card") {
+    const c = Object.assign({ id: p.link.id }, store.get("cards/" + p.link.id) || {}); if (c.kitted || !c.name) return;
+    const kit = kitOf(c); I.kitUpdate(at, kit, c, u);
+    for (const g of c.gear || []) { const a = (c.attacks || []).find(x => x.gear && x.name === g.name); u["items/" + uid("i")] = { name: g.name, qty: 1, at, loc: "carried", worn: true, bazaar: g.bazaar || null, notes: g.notes || "", wk: "wield", atk: a ? { bonus: a.bonus, damage: a.damage || "", note: a.note || "" } : null }; }
+    const weapons = new Set([...kit.filter(k => k.how === "wielded").map(k => lc(k.name)), ...(c.gear || []).map(g => lc(g.name))]);
+    u["cards/" + c.id + "/attacks"] = (c.attacks || []).filter(a => !a.gear && !weapons.has(lc(a.name))).map(a => Object.assign({}, a, { natural: true }));
+    u["cards/" + c.id + "/gear"] = null; u["cards/" + c.id + "/kitted"] = true;
+  } else {
+    if (p.kitted) return;
+    const row = store.get("rows/" + p.row) || {}, t = crewTemplates().find(x => x.role === row.template); if (!t) return;
+    I.kitUpdate(at, t.kit, { attacks: t.attacks }, u); u["people/" + p.id + "/kitted"] = true;
+  }
+  await store.commit(u, { undo: false, label: "a starting kit" });
+}
+/* A card's attacks and AC from what it wields and wears out of its sea bag, kept written on the card (so
+   Owlbear and everyone see the same). Worked the same in every window, so they agree. */
+let syncing = false;
+/* The same however the database orders a record's fields, and with empty fields left out. */
+const canon = v => Array.isArray(v) ? "[" + v.map(canon).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).filter(k => v[k] != null && v[k] !== "").sort().map(k => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}" : JSON.stringify(v ?? null);
+async function syncCards() {
+  if (syncing) return; syncing = true;
+  try {
+    const I = await import("./inventory.js"), u = {};
+    for (const c of store.all("cards").filter(c => c.kitted && !c.archived)) {
+      const worn = I.itemsAt("card:" + c.id).filter(i => i.worn && !i.ruined), sc = c.scores || {}, m = a => Math.floor(((+sc[a] || 10) - 10) / 2);
+      const attacks = (c.attacks || []).filter(a => a.natural);
+      for (const i of worn) {
+        if (I.isArmor(i) || I._inv.wearKind(i) !== "wield") continue;
+        const a = i.atk ? { name: I.shownName(i), bonus: +i.atk.bonus || 0, damage: i.atk.damage || "", note: i.atk.note || "" } : weaponAttack(c, i.name);
+        a.name = I.shownName(i); a.gear = true; a.item = i.id;
+        if (i.wet && I.gunOf(i)) a.note = (a.note ? a.note + "; " : "") + "wet: it won't fire until it dries";
+        attacks.push(a);
+      }
+      const arm = worn.filter(i => I.isArmor(i)), known = arm.map(i => [i, armorOf(i)]);
+      let ac = c.ac, note = c.acNote;
+      if (!known.some(([, a]) => !a)) {
+        const body = known.find(([, a]) => !a.shield), sh = known.find(([, a]) => a.shield), dex = m("dex");
+        ac = body ? body[1].base + (body[1].dex ? (body[1].max != null ? Math.min(dex, body[1].max) : dex) : 0) : 10 + dex;
+        if (sh) ac += sh[1].base;
+        note = [body ? body[0].name : "no armor", sh ? sh[0].name : ""].filter(Boolean).join(", ").toLowerCase();
+      }
+      const P = "cards/" + c.id + "/";
+      if (canon(attacks) !== canon(c.attacks || [])) u[P + "attacks"] = attacks;
+      if (ac !== c.ac) u[P + "ac"] = ac;
+      if (note !== c.acNote) u[P + "acNote"] = note;
+    }
+    if (Object.keys(u).length) await store.commit(u, { undo: false, label: "the crew's arms" });
+  } catch (e) { console.error(e); } finally { syncing = false; }
+}
+/* When crew leave: what they were handed that isn't part of their kit can be taken back into the
+   chest here. A hired hand's kit goes with them; a card's stays in its bag. When crew die, their sea
+   bag is left where they fell, a loot pile there for the taking. */
+/* A death: each one's sea bag becomes a loot pile where they fell, in the same step as the death (so
+   one Undo brings both back). Adds to the update and returns the log lines. */
+export async function bagsOfTheDead(ps, pid, u) {
+  const I = await import("./inventory.js"), lines = [];
+  for (const p of ps) {
+    const at = I.bagOf(p); if (!at) continue;
+    const its = I.itemsAt(at), name = I.ownerName(at); if (!its.length) continue;
+    const lid = uid("l"); u["piles/" + lid] = { name: `${name}'s sea bag`, place: pid, revealed: true };
+    for (const i of its) { u["items/" + i.id + "/at"] = "pile:" + lid; u["items/" + i.id + "/worn"] = false; }
+    lines.push({ kind: "pile", text: say("crew.bagLeft", { name }), place: pid });
+  }
+  return lines;
+}
+export async function afterLeaving(ps, way, pid) {
+  if (way === "died") return;   // done with the death itself
+  const I = await import("./inventory.js");
+  for (const p of ps) {
+    const at = I.bagOf(p); if (!at) continue;
+    const its = I.itemsAt(at), name = p.shownAs || I.ownerName(at); if (!its.length) continue;
+    const extra = its.filter(i => !i.kit), gone = () => p.link && p.link.type === "card" ? null : store.commit(Object.fromEntries(I.itemsAt(at).map(i => ["items/" + i.id, null])), { undo: false, label: "a sea bag goes ashore" });
+    if (!extra.length) { await gone(); continue; }
+    await new Promise(res => ask(`<h2>Take Back What Was Given?</h2><p class="sub">${esc(name)} is going. These were handed to them and aren't part of their starting kit.</p><div class="dlist">${extra.map(i => `<label class="drow inline"><input type="checkbox" name="b-${esc(i.id)}" checked> ${esc(I.shownName(i))}${(+i.qty || 1) > 1 ? " x" + i.qty : ""}</label>`).join("")}</div><p class="note">What's ticked goes into the chest here; the rest goes with them.</p>`, async fd => {
+      const back = extra.filter(i => fd.get("b-" + i.id)), u = {};
+      for (const i of back) { u["items/" + i.id + "/at"] = "chest:" + pid; u["items/" + i.id + "/worn"] = false; u["items/" + i.id + "/loc"] = null; u["items/" + i.id + "/in"] = null; }
+      if (back.length) await store.commit(u, { label: "taking things back", log: { kind: "give", text: say("crew.handBack", { name, items: back.map(I.shownName).join(", ") }), place: pid } });
+      await gone(); res();
+    }, "Take them back", { onCancel: async () => { await gone(); res(); } }));
+  }
+}
+/* Dress the crew: open to everyone, from the bunks or Ship Actions. */
+export function dressDialog(pid) {
+  const h = ask(`<h2>Dress the Crew</h2><p class="sub">Each of the crew changes into what in their own sea bag gives this warmth.</p><div class="choices"><button type="submit" class="choice" value="x-none">Nothing warm</button><button type="submit" class="choice" value="x-warm">Warm</button><button type="submit" class="choice" value="x-cold">Cold-weather gear</button></div>`, () => { }, "Never mind");
+  h.pop.querySelectorAll(".choices button").forEach(b => b.onclick = async ev => { ev.preventDefault(); h.close(); const I = await import("./inventory.js"); await I.dressCrew(pid, b.value.slice(2)); });
+}
+export const dressButton = pid => peopleAt(pid).some(p => roleOf(p) !== "pc") ? `<button class="sm" data-dresscrew="${esc(pid)}" title="Everyone in the crew changes into what in their sea bag gives the warmth you pick">Dress the crew...</button>` : "";
+PLACE_EXTRAS.push(pid => dressButton(pid));
 PLACE_EXTRAS.push(pid => { const w = wagesAt(pid); return w.total ? `<p class="mini">Wages each dawn: <b>${w.total} SH</b> (${w.lines.map(l => esc(l.name) + " " + l.wage).join(", ")})</p>` : ""; });
 
 register({
   id: "crew",
   home: [{ label: "The Crew Book", route: "crew", note: "Hirelings, shipmates, companions", order: 40 }],
   routes: { crew: crewPage, card: cardPage },
-  start: loadWages,
+  start: () => {
+    loadWages();
+    let t = 0; store.subscribe(() => { clearTimeout(t); t = setTimeout(syncCards, 400); });
+    document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-dresscrew]"); if (b) { e.preventDefault(); dressDialog(b.dataset.dresscrew); } });
+  },
 });
 /* Wages a place pays each dawn: paid crew cards in its bunks, plus paid crowds by role. */
 export function wagesAt(pid) {

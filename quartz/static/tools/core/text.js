@@ -83,6 +83,7 @@ export function crewTemplates() {
       attacks: arr(s.attack).map(a => { const [name, bonus, damage, note] = a.split("|").map(x => x.trim()); return { name, bonus: parseInt(bonus) || 0, damage: damage || "", note: note || "" }; }),
       traits: arr(s.trait).map(t => { const i = t.indexOf("|"); return i < 0 ? { name: t, text: "" } : { name: t.slice(0, i).trim(), text: t.slice(i + 1).trim() }; }),
       sail: parseInt(s.sail_bonus) || 0, operate: parseInt(s.operate_bonus) || 0, command: parseInt(s.command_bonus) || 0,
+      kit: arr(s.kit).map(k => { const [name, qty, how] = k.split("|").map(x => x.trim()); return { name, qty: parseInt(qty) || 1, how: /wield/i.test(how || "") ? "wielded" : /worn|wear/i.test(how || "") ? "worn" : "packed" }; }),
     };
   });
 }

@@ -8,6 +8,9 @@
 ;   sail_bonus    = bonus to the Sail crew action (Strength, Water Vehicles)
 ;   operate_bonus = attack bonus when working a ship weapon
 ;   command_bonus = bonus to the Command crew action (Charisma)
+;   kit           = Name | how many | worn, wielded or packed  (their free starting kit, put in their sea bag
+;                   when they sign on; a name the Bazaar doesn't sell becomes an item of its own, and a
+;                   weapon takes its damage from the card's attack of the same name)
 
 [Laborer]
 base = Commoner
@@ -28,6 +31,9 @@ attack = Club | +2 | 1d4 bludgeoning
 sail_bonus = 0
 operate_bonus = 2
 command_bonus = 0
+kit = Club | 1 | wielded
+kit = Dockhand's clothes | 1 | worn
+kit = Blanket coat | 1 | worn
 
 [Ordinary sailor]
 base = Commoner
@@ -50,6 +56,10 @@ trait = Knows the Ropes | Can take the Sail crew action, though without proficie
 sail_bonus = 0
 operate_bonus = 2
 command_bonus = 0
+kit = Belaying pin | 1 | wielded
+kit = Sailor's slops (canvas shirt and trousers) | 1 | worn
+kit = Sailor's jacket | 1 | worn
+kit = Sewing kit (needle, thread, sail palm) | 1 | packed
 
 [Able sailor]
 base = Bandit
@@ -74,6 +84,11 @@ trait = Sea Legs | Proficient with water vehicles. Advantage on saves against be
 sail_bonus = 3
 operate_bonus = 3
 command_bonus = 0
+kit = Leather armor | 1 | worn
+kit = Cutlass | 1 | wielded
+kit = Dagger | 1 | wielded
+kit = Sailor's slops (canvas shirt and trousers) | 1 | worn
+kit = Sailor's jacket | 1 | worn
 
 [Marine]
 base = Guard
@@ -99,6 +114,13 @@ trait = Boarder | Advantage on Strength (Athletics) checks to cross between ship
 sail_bonus = 1
 operate_bonus = 3
 command_bonus = 0
+kit = Chain shirt | 1 | worn
+kit = Shield | 1 | worn
+kit = Boarding pike | 1 | wielded
+kit = Cutlass | 1 | wielded
+kit = Arquebus | 1 | wielded
+kit = Sailor's slops (canvas shirt and trousers) | 1 | worn
+kit = Sailor's jacket | 1 | worn
 
 [Gunner]
 base = Bandit
@@ -123,6 +145,11 @@ trait = Gun Crew | Proficient with ship weapons. Reloads a ship weapon in half t
 sail_bonus = 1
 operate_bonus = 5
 command_bonus = 0
+kit = Leather armor | 1 | worn
+kit = Flintlock pistol | 1 | wielded
+kit = Cutlass | 1 | wielded
+kit = Sailor's slops (canvas shirt and trousers) | 1 | worn
+kit = Sailor's jacket | 1 | worn
 
 [Carpenter]
 base = Commoner
@@ -145,6 +172,10 @@ trait = Ship's Carpenter | Adds +3 to Repair action checks, and a Repair they ma
 sail_bonus = 1
 operate_bonus = 2
 command_bonus = 0
+kit = Hammer | 1 | wielded
+kit = Carpenter's tools | 1 | packed
+kit = Craftsman's clothes | 1 | worn
+kit = Sailor's jacket | 1 | worn
 
 [Cook]
 base = Commoner
@@ -167,6 +198,10 @@ trait = Galley Hand | Knows two recipes of the Keeper's choice, and cooks with S
 sail_bonus = 0
 operate_bonus = 2
 command_bonus = 0
+kit = Cleaver | 1 | wielded
+kit = Cook's utensils | 1 | packed
+kit = Common clothes | 1 | worn
+kit = Blanket coat | 1 | worn
 
 [Surgeon]
 base = Acolyte
@@ -189,6 +224,10 @@ trait = Ship's Surgeon | Uses the ship's healer's kits on others during a short 
 sail_bonus = 0
 operate_bonus = 2
 command_bonus = 0
+kit = Bone saw | 1 | wielded
+kit = Healer's kit | 1 | packed
+kit = Shopkeeper's clothes | 1 | worn
+kit = Sailor's jacket | 1 | worn
 
 [Navigator]
 base = Scout
@@ -213,6 +252,12 @@ trait = Reads the Stars | Always knows which way is north, and never loses the s
 sail_bonus = 2
 operate_bonus = 4
 command_bonus = 0
+kit = Leather armor | 1 | worn
+kit = Shortsword | 1 | wielded
+kit = Flintlock pistol | 1 | wielded
+kit = Navigator's tools | 1 | packed
+kit = Merchant's clothes | 1 | worn
+kit = Felted wool greatcoat | 1 | worn
 
 [Captain]
 base = Veteran, lightened
@@ -237,3 +282,9 @@ trait = Hard Voice | Advantage on the Command crew action.
 sail_bonus = 4
 operate_bonus = 4
 command_bonus = 4
+kit = Chain shirt | 1 | worn
+kit = Cutlass | 1 | wielded
+kit = Flintlock pistol | 1 | wielded
+kit = Spyglass | 1 | packed
+kit = Fine clothes | 1 | worn
+kit = Felted wool greatcoat | 1 | worn
